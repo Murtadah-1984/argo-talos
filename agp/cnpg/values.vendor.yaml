@@ -11,3 +11,26 @@ config:
     WATCH_NAMESPACE: agp-data
 monitoring:
   podMonitorEnabled: false
+# agp-pod-hardening fixes (task 9.4, 2026-12-13). The chart default containerSecurityContext omits runAsNonRoot and
+# privileged at container level (runAsNonRoot is set only on the pod); the rule checks the container. Dev sizing for the
+# operator, revisit at load test (task 16). The needs-sa-token annotation is a kustomize patch (agp/cnpg/
+# patch-needs-sa-token.yaml): the chart has podAnnotations but no Deployment annotations.
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  privileged: false
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+  capabilities:
+    drop:
+      - "ALL"
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

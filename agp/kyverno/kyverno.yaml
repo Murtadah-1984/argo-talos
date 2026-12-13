@@ -90707,6 +90707,9 @@ metadata:
     app.kubernetes.io/part-of: kyverno
     app.kubernetes.io/version: 3.9.2
     helm.sh/chart: kyverno-3.9.2
+  annotations:
+    agp.io/needs-sa-token: Kyverno admission controller serves the admission webhooks
+      and reads policies through the API server
 spec:
   replicas: 3
   revisionHistoryLimit: 10
@@ -90839,6 +90842,7 @@ spec:
             
           resources:
             limits:
+              cpu: 500m
               memory: 384Mi
             requests:
               cpu: 100m
@@ -90946,6 +90950,12 @@ metadata:
     app.kubernetes.io/part-of: kyverno
     app.kubernetes.io/version: 3.9.2
     helm.sh/chart: kyverno-3.9.2
+  annotations:
+    agp.io/needs-sa-token: Kyverno background controller watches policies and update requests
+      through the API server
+    agp.io/no-health-endpoint: kyverno background-controller v1.19.2 serves no health
+      endpoint (no /health/liveness or /health/readiness in the binary; chart 3.9.2 has
+      no probe values)
 spec:
   replicas: 1
   revisionHistoryLimit: 10
@@ -91035,6 +91045,7 @@ spec:
                 fieldPath: metadata.namespace
           resources:
             limits:
+              cpu: 200m
               memory: 128Mi
             requests:
               cpu: 100m
@@ -91079,6 +91090,12 @@ metadata:
     app.kubernetes.io/part-of: kyverno
     app.kubernetes.io/version: 3.9.2
     helm.sh/chart: kyverno-3.9.2
+  annotations:
+    agp.io/needs-sa-token: Kyverno reports controller writes policy reports through the
+      API server
+    agp.io/no-health-endpoint: kyverno reports-controller v1.19.2 serves no health endpoint
+      (no /health/liveness or /health/readiness in the binary; chart 3.9.2 has no probe
+      values)
 spec:
   replicas: 1
   revisionHistoryLimit: 10
@@ -91180,6 +91197,7 @@ spec:
             value: /.sigstore
           resources:
             limits:
+              cpu: 200m
               memory: 128Mi
             requests:
               cpu: 100m

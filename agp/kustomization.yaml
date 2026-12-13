@@ -30,6 +30,11 @@ resources:
 # Cluster-specific values (API server addresses) live in one file, patched onto every allow-apiserver-egress policy.
 # Move to another cluster: edit cluster-values/apiserver.yaml only.
 patches:
+  - path: cnpg/patch-needs-sa-token.yaml
+    target:
+      group: apps
+      kind: Deployment
+      name: cnpg-cloudnative-pg
   - path: cluster-values/apiserver.yaml
     target:
       group: networking.k8s.io

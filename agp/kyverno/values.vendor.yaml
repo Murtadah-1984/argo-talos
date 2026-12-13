@@ -38,9 +38,31 @@ config:
   # ReplicaSets, the chart's own ClusterRoles, ...). They are sensible for AGP; extra filters would only
   # add risk of silently exempting AGP resources.
 
+# agp-pod-hardening fixes (task 9.4, 2026-12-13). The three controllers watch and write through the API server, so
+# they keep their ServiceAccount token and say why (agp.io/needs-sa-token, Deployment annotation). CPU limits are
+# added (the chart sets memory limits only); chart requests and memory limits are kept.
 admissionController:
   replicas: 3
+  annotations:
+    agp.io/needs-sa-token: "Kyverno admission controller serves the admission webhooks and reads policies through the API server"
+  container:
+    resources:
+      limits:
+        cpu: 500m
 backgroundController:
   replicas: 1
+  annotations:
+    agp.io/needs-sa-token: "Kyverno background controller watches policies and update requests through the API server"
+    agp.io/no-health-endpoint: "kyverno background-controller v1.19.2 serves no health endpoint (no /health/liveness or /health/readiness in the binary; chart 3.9.2 has no probe values)"
+  resources:
+    limits:
+      cpu: 200m
 reportsController:
   replicas: 1
+  annotations:
+    agp.io/needs-sa-token: "Kyverno reports controller writes policy reports through the API server"
+    agp.io/no-health-endpoint: "kyverno reports-controller v1.19.2 serves no health endpoint (no /health/liveness or /health/readiness in the binary; chart 3.9.2 has no probe values)"
+  resources:
+    limits:
+      cpu: 200m
+

@@ -1,0 +1,9 @@
+# The CNPG operator manages clusters through the API server, so it keeps its ServiceAccount token and says why
+# (agp-pod-hardening rule sa-token-off). The chart has no Deployment-annotation value, hence this patch.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cnpg-cloudnative-pg
+  namespace: agp-system
+  annotations:
+    agp.io/needs-sa-token: "CNPG operator manages clusters, poolers and their Secrets through the API server"

@@ -44,13 +44,23 @@ spec:
                       capabilities:
                         drop: ["ALL"]
                         X(add): "null"
-    - name: container-probes-and-resources
+    # Probes and resources are two rules so that a documented probe exception can never waive resources.
+    - name: container-probes
       match:
         any:
           - resources:
               kinds: [Deployment, StatefulSet]
+      # Documented exception (task 9.4, 2026-12-13): a workload whose image serves no health endpoint carries
+      # agp.io/no-health-endpoint with the reason. Checked in the images: Kyverno background-controller and
+      # reports-controller v1.19.2 contain no /health/liveness or /health/readiness handler, and chart 3.9.2 has no
+      # probe values for them. Do not use the annotation to skip a probe that an image does support.
+      preconditions:
+        all:
+          - key: "{{ request.object.metadata.annotations.\"agp.io/no-health-endpoint\" || '' }}"
+            operator: Equals
+            value: ""
       validate:
-        message: "Containers need liveness and readiness probes, resource requests, and limits (Req 4.17)."
+        message: "Containers need liveness and readiness probes unless the workload documents agp.io/no-health-endpoint (Req 4.17)."
         pattern:
           spec:
             template:
@@ -58,7 +68,19 @@ spec:
                 containers:
                   - livenessProbe: {}
                     readinessProbe: {}
-                    resources:
+    - name: container-resources
+      match:
+        any:
+          - resources:
+              kinds: [Deployment, StatefulSet]
+      validate:
+        message: "Containers need resource requests and limits for cpu and memory (Req 4.17)."
+        pattern:
+          spec:
+            template:
+              spec:
+                containers:
+                  - resources:
                       requests:
                         cpu: "?*"
                         memory: "?*"
@@ -86,6 +108,18 @@ spec:
         any:
           - resources:
               kinds: [Deployment, StatefulSet]
+      # Narrow exclusion (task 9.4, 2026-12-13): the PgBouncer Deployment that the CNPG operator creates for a Pooler.
+      # CNPG 1.31.0 hard-codes that Deployment's metadata (pkg/specs/pgbouncer/deployments.go: annotations are only
+      # cnpg.io/poolerSpecHash), so agp.io/needs-sa-token cannot be set on it, and the pooler reads its Pooler object
+      # through the API. Matched by both labels CNPG sets on it; any other workload still needs the annotation.
+      exclude:
+        any:
+          - resources:
+              kinds: [Deployment]
+              selector:
+                matchLabels:
+                  app.kubernetes.io/managed-by: cloudnative-pg
+                  cnpg.io/podRole: pooler
       validate:
         message: "automountServiceAccountToken must be false unless the workload carries agp.io/needs-sa-token (Req 7.7)."
         deny:
