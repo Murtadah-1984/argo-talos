@@ -152,6 +152,7 @@ spec:
 # and no app container may mount it writable. Validate only: it never changes the object. The agent (an init container) is
 # the only writer and is not checked here. The pre-push static check S14 (agp-new ops/drills/agp-rendered-check.mjs) enforces
 # the same rule on the rendered manifests, so it holds even while Kyverno is down (its webhook is failurePolicy Ignore).
+# Mode: Enforce (the other two Policies in this file stay Audit until their own per-namespace review, task 9.4).
 apiVersion: kyverno.io/v1
 kind: Policy
 metadata:
@@ -161,7 +162,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     agp.io/rules: openbao_secrets_mounted_read_only
 spec:
-  validationFailureAction: Audit
+  # Enforce since 2026-12-13, after the Audit run passed (agp-openbao-agent-test-1). Rejects at admission while Kyverno is up;
+  # the webhook is failurePolicy Ignore, so while Kyverno is down the pre-push check S14 is the guard.
+  validationFailureAction: Enforce
   background: true
   rules:
     - name: openbao-secrets-mounted-read-only
