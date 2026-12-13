@@ -82,7 +82,7 @@ metadata:
 spec:
   # 0 until the owner has created the Secret agp-tailscale-auth (see BOOTSTRAP SEQUENCE above). Then a follow-up commit
   # sets 1. Do not raise it above 1: every replica would register a second tailnet node with the same hostname.
-  replicas: 0
+  replicas: 1
   # Recreate: never two proxy pods at once with the same hostname.
   strategy:
     type: Recreate
