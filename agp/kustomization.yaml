@@ -24,6 +24,7 @@ resources:
   - data/pooler.yaml
   - tailscale-proxy/netpol.yaml
   - tailscale-proxy/proxy.yaml
+  - openbao-auth/reviewer.yaml
 # Cluster-specific values (API server addresses) live in one file, patched onto every allow-apiserver-egress policy.
 # Move to another cluster: edit cluster-values/apiserver.yaml only.
 patches:

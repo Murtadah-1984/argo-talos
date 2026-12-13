@@ -11,7 +11,7 @@
 #          end to end between the AGP client and OpenBao, the proxy never sees plaintext.
 #          Hostname check: clients dial agp-openbao-proxy.agp-system(.svc), so OpenBao's certificate must carry those
 #          names as SANs, or the client must set the TLS server name to openbao.tailfbdb42.ts.net
-#          (agp-new ops/runbooks/openbao-tls-regen.md). Clients trust the CA from ConfigMap openbao-ca (VAULT_CACERT).
+#          (agp-new deploy/openbao/cert-regen.md). Clients trust the CA from ConfigMap openbao-ca (VAULT_CACERT).
 #   Rejected: Tailscale's own egress proxy mode (TS_TAILNET_TARGET_FQDN/TS_TAILNET_TARGET_IP, TS_EGRESS_PROXIES_CONFIG_PATH).
 #          It works by installing iptables DNAT rules, which needs NET_ADMIN and a non-userspace tailscaled. Not allowed by
 #          Pod Security baseline-with-restricted-audit and not wanted here.

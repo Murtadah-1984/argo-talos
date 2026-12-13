@@ -1,0 +1,44 @@
+# Token reviewer for OpenBao's Kubernetes auth method (agp-new ADR-OPS-005, cluster-baseline.md section 7).
+# OpenBao runs outside the cluster (Proxmox, openbao.tailfbdb42.ts.net). When an AGP pod logs in with its
+# ServiceAccount JWT, OpenBao calls the cluster's TokenReview API at https://172.16.50.10:6443 with THIS
+# ServiceAccount's token to check the pod's JWT. TokenReview needs system:auth-delegator, which is cluster-scoped:
+# an accepted cross-boundary artifact (cluster-baseline.md section 4). It grants only tokenreviews and
+# subjectaccessreviews (create); it cannot read or change any object.
+#
+# The token: Kubernetes fills the Secret below with a long-lived token for openbao-auth. The owner copies it into
+# OpenBao's auth/kubernetes/config (token_reviewer_jwt) by hand; it never goes into git. Argo creates the empty Secret
+# and never sees the token (server-side apply manages only the fields written here).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao-auth
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+# No pod runs as this ServiceAccount; it exists only to own the reviewer token.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agp-openbao-auth-tokenreview
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: openbao-auth
+    namespace: agp-system
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-auth-token
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    kubernetes.io/service-account.name: openbao-auth
+type: kubernetes.io/service-account-token
