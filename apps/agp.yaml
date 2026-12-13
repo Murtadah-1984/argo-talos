@@ -1,0 +1,38 @@
+# One Application for the whole AGP Phase 0 baseline (namespaces, Kyverno, CNPG operator, policies, database).
+# Same shape as apps/platform.yaml. Sync waves inside: namespaces/netpol -1, CRDs and operators 0, Kyverno policies 1, CNPG Cluster/Pooler 2.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: agp
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: agp
+  source:
+    repoURL: https://github.com/Murtadah-1984/argo-talos.git
+    targetRevision: main
+    path: agp
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: agp-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+  # The CNPG operator writes the CA bundle into its webhook configurations at runtime; Kyverno writes its own
+  # webhook configurations and is not rendered. Without this, selfHeal would fight the operator.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle

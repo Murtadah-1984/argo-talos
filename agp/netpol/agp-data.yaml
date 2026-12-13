@@ -1,0 +1,83 @@
+# NetworkPolicies for agp-data (CNPG Cluster and Pooler). Instance<->instance replication and pooler<->instance are covered by allow-intra-namespace.
+---
+# Default deny: no ingress and no egress for any pod in agp-data unless another policy allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Pods in agp-data may talk to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# DNS to kube-dns in kube-system only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# API server egress (allow-apiserver-egress) is defined once for agp-system and agp-data in netpol/apiserver-egress.yaml;
+# the addresses come from cluster-values/apiserver.yaml.
+---
+# The CNPG operator in agp-system reaches the instance manager (8000) and PostgreSQL (5432).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cnpg-operator-ingress
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudnative-pg
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 5432 }
+# TODO(later slices): ingress to the Pooler (5432) from agp-identity and agp-apps is added together with the workloads
+# that need it, with the matching egress rule in those namespaces.
+# TODO(backups): no egress to an off-site repository exists. Add it when the owner picks the location (ADR-OPS-009).

@@ -1,0 +1,13 @@
+# Helm values used ONLY to render agp/cnpg/cnpg-operator.yaml (see agp/cnpg/README.md).
+# Argo CD does not read this file; it syncs the rendered manifest.
+# Chart cnpg/cloudnative-pg 0.30.0 (operator 1.31.0). Release namespace: agp-system.
+crds:
+  create: true
+config:
+  # Single-namespace mode: the operator only watches agp-data, its webhooks only intercept agp-data,
+  # and cluster-scoped RBAC and webhook configs are suffixed with the namespace.
+  clusterWide: false
+  data:
+    WATCH_NAMESPACE: agp-data
+monitoring:
+  podMonitorEnabled: false

@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: agp
+  namespace: argocd
+spec:
+  description: AGP Phase 0 baseline. Isolated to the agp-* namespaces; nothing else in the cluster is touched.
+  sourceRepos:
+    - https://github.com/Murtadah-1984/argo-talos.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: agp-system
+    - server: https://kubernetes.default.svc
+      namespace: agp-data
+    - server: https://kubernetes.default.svc
+      namespace: agp-identity
+    - server: https://kubernetes.default.svc
+      namespace: agp-edge
+    - server: https://kubernetes.default.svc
+      namespace: agp-apps
+    - server: https://kubernetes.default.svc
+      namespace: agp-docs
+  # Derived from the rendered output (agp-new ops/drills/verify-agp-webhook-scope.ps1 -Mode Static prints the kind list).
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration }
+    - { group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration }
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

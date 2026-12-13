@@ -1,0 +1,20 @@
+# The ONLY cluster-specific values of the agp/ baseline: where the Kubernetes API server is reachable.
+# Applied by agp/kustomization.yaml as a JSON6902 patch to every NetworkPolicy named allow-apiserver-egress
+# (agp-system and agp-data, defined in netpol/apiserver-egress.yaml). Plain `kubectl kustomize`, no plugins.
+#
+# Moving to another cluster: replace the addresses (and the port if it differs) with the output of
+#   kubectl get endpoints kubernetes -n default
+# These are the control plane node addresses of this cluster (cp-01..03), API server port 6443.
+# One /32 per control plane node. Do not use the kubernetes Service IP: Calico sees the translated address.
+#
+# cluster.apiServerCIDRs
+- op: replace
+  path: /spec/egress/0/to
+  value:
+    - ipBlock: { cidr: 172.16.10.11/32 }
+    - ipBlock: { cidr: 172.16.10.12/32 }
+    - ipBlock: { cidr: 172.16.10.13/32 }
+# cluster.apiServerPort
+- op: replace
+  path: /spec/egress/0/ports/0/port
+  value: 6443

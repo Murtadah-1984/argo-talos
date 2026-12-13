@@ -1,0 +1,46 @@
+# Helm values used ONLY to render agp/kyverno/kyverno.yaml (see agp/kyverno/README.md).
+# Argo CD does not read this file; it syncs the rendered manifest.
+# Chart kyverno/kyverno 3.9.2 (app v1.19.2). Namespace: agp-system.
+
+# Fresh install; no helm hooks (Argo CD handles them poorly with `helm template` output).
+crds:
+  install: true
+  migration:
+    enabled: false
+webhooksCleanup:
+  enabled: false
+policyReportsCleanup:
+  enabled: false
+
+# Cleanup controller is only needed for CleanupPolicy; AGP does not use it.
+# Disabling it also removes its cluster-wide webhook configs.
+cleanupController:
+  enabled: false
+
+# Cluster-isolation guarantees (R-ISO): see ops/runbooks/agp-webhook-scope-verify.md in agp-new.
+features:
+  # Every webhook Kyverno creates gets failurePolicy: Ignore. A Kyverno outage cannot block any namespace.
+  forceFailurePolicyIgnore:
+    enabled: true
+
+config:
+  # agp-system (Kyverno's own namespace) is labelled agp.io/managed=true and must be covered by AGP policies.
+  excludeKyvernoNamespace: false
+  # Resource webhooks match ONLY namespaces labelled agp.io/managed=true.
+  # Namespaced resources in other namespaces never reach Kyverno. Cluster-scoped objects are not sent either
+  # (namespaceSelector does not match them), which is intended: AGP uses only namespaced Policy objects.
+  webhooks:
+    namespaceSelector:
+      matchExpressions: null   # drop the chart default (NotIn kube-system); matchLabels alone is the scope
+      matchLabels:
+        agp.io/managed: "true"
+  # resourceFilters: chart defaults are kept (Events, Nodes, kube-system, kube-public, kube-node-lease,
+  # ReplicaSets, the chart's own ClusterRoles, ...). They are sensible for AGP; extra filters would only
+  # add risk of silently exempting AGP resources.
+
+admissionController:
+  replicas: 3
+backgroundController:
+  replicas: 1
+reportsController:
+  replicas: 1

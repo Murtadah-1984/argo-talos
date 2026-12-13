@@ -1,0 +1,45 @@
+# NetworkPolicies for agp-docs (Gotenberg, later ClamAV). Gotenberg runs with ZERO egress, including DNS (Req on zero egress).
+---
+# Default deny: no ingress and no egress for any pod in agp-docs unless another policy allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: agp-docs
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+
+---
+# Ingress is limited to pods in agp-docs. Callers in agp-apps get an explicit allow with the workload (later task).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace-ingress
+  namespace: agp-docs
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+---
+# Explicit, named zero-egress rule for Gotenberg: Egress listed, no rules, so nothing is allowed (no DNS, no cluster, no internet).
+# Redundant with default-deny-all, kept so the intent survives someone adding a broad egress allow to this namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gotenberg-zero-egress
+  namespace: agp-docs
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gotenberg
+  policyTypes: [Egress]
+  egress: []

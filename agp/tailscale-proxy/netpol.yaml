@@ -1,0 +1,56 @@
+# NetworkPolicies for the AGP Tailscale proxy (agp-system). Wave -1, with the other policies. Default deny stays in force:
+# these only add what the proxy needs. DNS (allow-dns-egress) and the intra-namespace rule already apply to all pods.
+---
+# Proxy egress: Tailscale control plane and DERP relays (443/tcp), STUN (3478/udp), direct WireGuard (41641/udp).
+# Destination is the internet, minus private ranges so the proxy cannot be used to scan the cluster, the nodes or the LAN.
+# DNS is covered by allow-dns-egress. If a direct path to the PC is ever wanted from the LAN, add that range here on purpose.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-agp-tailscale-proxy-egress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: agp-tailscale-proxy
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: UDP, port: 3478 }
+        - { protocol: UDP, port: 41641 }
+---
+# Proxy ingress: port 8200 only, only from pods in namespaces labelled agp.io/managed=true (the six agp-* namespaces; the
+# live check `b` in verify-agp-webhook-scope.ps1 asserts that label is on no other namespace). The health port 9002 is
+# reached by the kubelet from the node, not through this rule.
+# The client namespaces also need an egress rule to agp-system:8200; it is added with the first workload that uses OpenBao.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-openbao-proxy-ingress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: agp-tailscale-proxy
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              agp.io/managed: "true"
+      ports:
+        - { protocol: TCP, port: 8200 }

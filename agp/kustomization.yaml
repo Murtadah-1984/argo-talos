@@ -1,0 +1,35 @@
+# AGP Phase 0 cluster baseline (task 9.1). Applied by Argo CD Application `agp` (apps/agp.yaml).
+# Everything lives in agp-* namespaces; the only cluster-scoped objects are listed in
+# agp-new ops/runbooks/cluster-baseline.md ("Accepted cross-boundary artifacts").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces/namespaces.yaml
+  - netpol/agp-system.yaml
+  - netpol/agp-data.yaml
+  - netpol/agp-identity.yaml
+  - netpol/agp-edge.yaml
+  - netpol/agp-apps.yaml
+  - netpol/agp-docs.yaml
+  - netpol/apiserver-egress.yaml
+  - kyverno/kyverno.yaml
+  - cnpg/cnpg-operator.yaml
+  - policies/agp-system.yaml
+  - policies/agp-data.yaml
+  - policies/agp-identity.yaml
+  - policies/agp-edge.yaml
+  - policies/agp-apps.yaml
+  - policies/agp-docs.yaml
+  - data/cluster.yaml
+  - data/pooler.yaml
+  - tailscale-proxy/netpol.yaml
+  - tailscale-proxy/proxy.yaml
+# Cluster-specific values (API server addresses) live in one file, patched onto every allow-apiserver-egress policy.
+# Move to another cluster: edit cluster-values/apiserver.yaml only.
+patches:
+  - path: cluster-values/apiserver.yaml
+    target:
+      group: networking.k8s.io
+      version: v1
+      kind: NetworkPolicy
+      name: allow-apiserver-egress

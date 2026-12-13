@@ -1,0 +1,54 @@
+# CloudNativePG Cluster for AGP. Namespace agp-data. Sync wave 2: after the operator (wave 0) is Healthy.
+#
+# Credentials: CNPG generates the application user and its Secret (agp-pg-app) and the superuser is disabled.
+#   NOTE: this is an interim choice. Database credentials move to OpenBao dynamic secrets (ADR-OPS-005) when
+#   OpenBao is reachable from the cluster (see HOLD in ops/runbooks/cluster-baseline.md).
+#
+# Backups: NONE, on purpose. There is no spec.backup, no barmanObjectStore, no plugin, no ScheduledBackup.
+#   TODO(ADR-OPS-009): the pgBackRest off-site target is not decided. Do not invent a location here.
+#   Until then the backup/restore-drill gates stay failing; that is the intended, visible state.
+#   Without WAL archiving, point-in-time recovery is not possible and node/volume loss of both instances loses data.
+#
+# Storage: ceph-rbd (the only durable class). local-path is NOT used for the database.
+#
+# Image: PostgreSQL 16 (tech rule), pinned by tag and digest. PostGIS, ltree, btree_gist, pg_partman: btree_gist and ltree
+#   ship in contrib. PostGIS and pg_partman need a different image; switch the image in the task that needs them.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: agp-pg
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.16-202612070809-system-trixie@sha256:9fad9f69b1ddcefe53ad6f300159891b1c90e8d7b1cf56c5ad338c7cb9d98294
+  enableSuperuserAccess: false
+  primaryUpdateStrategy: unsupervised
+  bootstrap:
+    initdb:
+      database: agp
+      owner: agp
+      dataChecksums: true
+      encoding: UTF8
+  storage:
+    storageClass: ceph-rbd
+    size: 20Gi
+  postgresql:
+    parameters:
+      max_connections: "200"
+      log_checkpoints: "on"
+      log_connections: "on"
+      log_disconnections: "on"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  # TODO(ADR-OPS-009): backup: ... intentionally absent.

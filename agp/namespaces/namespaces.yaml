@@ -1,0 +1,101 @@
+# AGP namespaces. Sync wave -1 so they exist before everything else.
+# PSA: enforce baseline for now; audit and warn at restricted. Raise enforce to restricted per namespace after the audit runs clean (task 9.2).
+# agp.io/managed=true is the ONLY scope Kyverno webhooks match (see agp/kyverno/values.vendor.yaml).
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    agp.io/managed: "true"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  # purpose: Kyverno, CloudNativePG operator, later OpenBao agent injector
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    # The namespace holds the database. Never prune it, and leave it behind if the Application is deleted.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    agp.io/managed: "true"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  # purpose: CloudNativePG Cluster and Pooler (later AGP MinIO)
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agp-identity
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    agp.io/managed: "true"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  # purpose: Keycloak (later task)
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agp-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    agp.io/managed: "true"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  # purpose: APISIX gateway (later task)
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    agp.io/managed: "true"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  # purpose: AGP API, Temporal workers (later tasks)
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agp-docs
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    agp.io/managed: "true"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  # purpose: Gotenberg, ClamAV (later tasks); zero egress

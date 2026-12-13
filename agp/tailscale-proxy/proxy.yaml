@@ -1,0 +1,200 @@
+# AGP-owned Tailscale proxy: lets AGP pods reach OpenBao on the owner's PC (murtadah-zbook.tailfbdb42.ts.net:8200)
+# over the tailnet. Namespace agp-system. Independent of the existing `tailscale` namespace / tailscale-0 pod, which is not
+# used or touched. Result for clients: a plain TCP ClusterIP Service agp-openbao-proxy:8200 in agp-system.
+#
+# DESIGN (why this and not the alternatives)
+#   Container 1 (tailscale): tailscaled in userspace-networking mode (containerboot, TS_USERSPACE=true). No /dev/net/tun, no NET_ADMIN, no
+#          privileged, no root, no iptables, read-only root filesystem, all capabilities dropped. It exposes an HTTP
+#          CONNECT proxy on 127.0.0.1:1055 that dials tailnet peers (MagicDNS names included) from inside tailscaled.
+#   Container 2 (socat): sidecar, TCP-LISTEN:8200 -> PROXY (HTTP CONNECT) 127.0.0.1:1055 -> murtadah-zbook...:8200. It turns the
+#          tailnet dial into an ordinary TCP port that the Service can front. Plain TCP pass-through: OpenBao TLS stays
+#          end to end between the AGP client and OpenBao, the proxy never sees plaintext.
+#   Rejected: Tailscale's own egress proxy mode (TS_TAILNET_TARGET_FQDN/TS_TAILNET_TARGET_IP, TS_EGRESS_PROXIES_CONFIG_PATH).
+#          It works by installing iptables DNAT rules, which needs NET_ADMIN and a non-userspace tailscaled. Not allowed by
+#          Pod Security baseline-with-restricted-audit and not wanted here.
+#   Rejected: `tailscale nc` exec per connection. It would need the tailscale CLI inside the socat image (extra init
+#          container copying binaries). The HTTP CONNECT proxy flag is built into tailscaled and needs nothing else.
+#   Verified locally against the pinned images (2026-12-13): the tailscale image starts as uid 65532 with a read-only root
+#   filesystem and --cap-drop ALL and reaches the Tailscale control plane (it was rejected only for a fake key);
+#   socat 1.8.1.3 is built with WITH_PROXY and sends `CONNECT <fqdn>:8200` to a proxy on 127.0.0.1:1055 and relays bytes.
+#   NOT verified before the key exists: MagicDNS resolution of the target and the end-to-end path to OpenBao. That is the
+#   live reachability check in ops/runbooks/cluster-baseline.md section 7.
+#
+# BOOTSTRAP SEQUENCE (the namespace does not exist before the first sync, and the auth key must never be in git)
+#   1. This is pushed with replicas: 0. Argo syncs; namespace agp-system exists; nothing runs.
+#   2. The owner creates the auth key (reusable, ephemeral, tagged tag:agp-proxy) and the Secret, from a local shell:
+#        kubectl -n agp-system create secret generic agp-tailscale-auth --from-literal=TS_AUTHKEY=tskey-auth-...
+#      The Secret is NOT in git and NOT managed by the Argo Application (never rendered here, so prune and selfHeal ignore it).
+#   3. The owner sets the tailnet ACL: tag:agp-proxy may reach murtadah-zbook:8200 (nothing else).
+#   4. A follow-up commit changes replicas: 0 to replicas: 1. Argo rolls it out. Then run the live reachability check.
+#
+# STATE: emptyDir only (--state=mem: via containerboot, no TS_KUBE_SECRET, no service account token). The node is ephemeral,
+# so it disappears from the tailnet shortly after the pod stops. Hostname agp-proxy, tag tag:agp-proxy.
+#
+# Images are pinned by digest of the multi-arch index (verified with `docker buildx imagetools inspect`, 2026-12-13).
+# tailscale/tailscale v1.104.1 is the version the cluster already pulls from Docker Hub (the `tailscale` namespace).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agp-tailscale-proxy
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app.kubernetes.io/name: agp-tailscale-proxy
+    app.kubernetes.io/part-of: agp
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agp-openbao-proxy
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app.kubernetes.io/name: agp-tailscale-proxy
+    app.kubernetes.io/part-of: agp
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: agp-tailscale-proxy
+  ports:
+    - name: openbao
+      port: 8200
+      targetPort: 8200
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agp-tailscale-proxy
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app.kubernetes.io/name: agp-tailscale-proxy
+    app.kubernetes.io/part-of: agp
+spec:
+  # 0 until the owner has created the Secret agp-tailscale-auth (see BOOTSTRAP SEQUENCE above). Then a follow-up commit
+  # sets 1. Do not raise it above 1: every replica would register a second tailnet node with the same hostname.
+  replicas: 0
+  # Recreate: never two proxy pods at once with the same hostname.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agp-tailscale-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agp-tailscale-proxy
+        app.kubernetes.io/part-of: agp
+    spec:
+      serviceAccountName: agp-tailscale-proxy
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tailscale
+          image: docker.io/tailscale/tailscale:v1.104.1@sha256:87c55d6be56ad85b3d8bceca5f87f73de288c609131460dd1be1874c250cc41d
+          env:
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: agp-tailscale-auth
+                  key: TS_AUTHKEY
+            - { name: TS_HOSTNAME, value: agp-proxy }
+            - { name: TS_EXTRA_ARGS, value: "--advertise-tags=tag:agp-proxy" }
+            - { name: TS_USERSPACE, value: "true" }
+            # Empty on purpose: no Kubernetes Secret state (and no API access). State is in memory, the node is ephemeral.
+            - { name: TS_KUBE_SECRET, value: "" }
+            - { name: TS_OUTBOUND_HTTP_PROXY_LISTEN, value: "127.0.0.1:1055" }
+            - { name: TS_SOCKET, value: /tmp/tailscaled.sock }
+            # Health endpoint for the probes (GET /healthz on 9002).
+            - { name: TS_ENABLE_HEALTH_CHECK, value: "true" }
+            - { name: TS_LOCAL_ADDR_PORT, value: "0.0.0.0:9002" }
+            # tailscaled wants a writable cache dir for its log policy; the root filesystem is read-only.
+            - { name: XDG_CACHE_HOME, value: /tmp }
+          ports:
+            - { name: health, containerPort: 9002, protocol: TCP }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:
+            httpGet: { path: /healthz, port: health }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+        - name: socat
+          image: docker.io/alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
+          # The image entrypoint is socat. 8200 on all pod addresses -> HTTP CONNECT via tailscaled -> OpenBao on the tailnet.
+          # The target is the MagicDNS name, resolved inside tailscaled (pod DNS is not involved).
+          args:
+            - TCP-LISTEN:8200,fork,reuseaddr
+            - PROXY:127.0.0.1:murtadah-zbook.tailfbdb42.ts.net:8200,proxyport=1055
+          ports:
+            - { name: openbao, containerPort: 8200, protocol: TCP }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          # A TCP probe makes socat open one CONNECT to tailscaled per probe; it is closed at once. Kept at a low rate.
+          livenessProbe:
+            tcpSocket: { port: openbao }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket: { port: openbao }
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

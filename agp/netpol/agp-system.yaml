@@ -1,0 +1,105 @@
+# NetworkPolicies for agp-system (Kyverno, CloudNativePG operator). Wave -1: in place before the pods start.
+---
+# Default deny: no ingress and no egress for any pod in agp-system unless another policy allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Pods in agp-system may talk to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# DNS to kube-dns in kube-system only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# API server egress (allow-apiserver-egress) is defined once for agp-system and agp-data in netpol/apiserver-egress.yaml;
+# the addresses come from cluster-values/apiserver.yaml.
+---
+# Admission webhooks. The API server calls Kyverno and the CNPG operator on 9443.
+# With the VXLAN overlay the source address is the control plane node or its tunnel address, so the source is not
+# pinned to a CIDR. Only the webhook port is opened, and only on the pods that serve webhooks.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-webhook-ingress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [cloudnative-pg, kyverno]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 0.0.0.0/0 }
+      ports:
+        - { protocol: TCP, port: 9443 }
+---
+# CNPG operator -> PostgreSQL instance manager (8000) and PostgreSQL (5432) in agp-data only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cnpg-operator-to-agp-data
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-data
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 5432 }
+# TODO(task 7.4 / 9.3): Kyverno image-signature verification needs egress to the registry and the TSA/OpenBao.
+# Not added now: signed-digest policy is deferred.
+# HOLD(openbao-tailnet): OpenBao agent injector egress is not written. See ops/runbooks/cluster-baseline.md.

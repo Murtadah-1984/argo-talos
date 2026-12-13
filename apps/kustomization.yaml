@@ -4,3 +4,4 @@ resources:
   - projects.yaml
   - platform.yaml
   - workloads.yaml
+  - agp.yaml
