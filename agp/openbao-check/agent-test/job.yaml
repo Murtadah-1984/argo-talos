@@ -1,0 +1,64 @@
+# Full-path test of the openbao-agent Component: the agent sidecar logs in with the pod's ServiceAccount (Kubernetes auth,
+# role agp-test), reads secret/data/agp/api/config through the Tailscale proxy, renders EXAMPLE_KEY into the in-memory
+# volume, and the app container checks the value. The value is a non-secret test marker; the log never prints it.
+# A Job is immutable: to run again, bump the -N suffix.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agp-openbao-agent-test-1
+  labels:
+    agp.io/openbao-agent: enabled
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agp-openbao-agent-test
+    spec:
+      serviceAccountName: agp-openbao-test
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              f=/openbao/secrets/example-key
+              if [ ! -s "$f" ]; then echo "FAIL: $f missing or empty"; exit 1; fi
+              if [ "$(cat "$f")" = "$EXPECTED" ]; then
+                echo "PASS: $f rendered by the OpenBao agent, value matches the expected marker ($(wc -c < "$f") bytes)"
+              else
+                echo "FAIL: $f present but the value does not match the expected marker"; exit 1
+              fi
+              if touch /openbao/secrets/probe 2>/dev/null; then echo "FAIL: secrets volume is writable by the app"; exit 1; fi
+              echo "PASS: secrets volume is read-only for the app"
+              mount | grep ' /openbao/secrets ' || true
+          env:
+            - name: EXPECTED
+              value: agp-openbao-path-ok
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          volumeMounts:
+            - name: openbao-secrets
+              mountPath: /openbao/secrets
+              readOnly: true

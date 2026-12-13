@@ -1,0 +1,19 @@
+# Agent-path test workload in agp-apps. One workload per kustomization, so the Component's patch and the generated
+# openbao-agent-config ConfigMap apply to this Job only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agp-apps
+resources:
+  - serviceaccount.yaml
+  - job.yaml
+configMapGenerator:
+  - name: openbao-agent-config
+    files:
+      - agent.hcl
+    literals:
+      - ready-file=/openbao/secrets/example-key
+    options:
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+components:
+  - ../../components/openbao-agent

@@ -26,6 +26,7 @@ resources:
   - tailscale-proxy/proxy.yaml
   - openbao-auth/reviewer.yaml
   - openbao-check/reachability-job.yaml
+  - openbao-check/agent-test
 # Cluster-specific values (API server addresses) live in one file, patched onto every allow-apiserver-egress policy.
 # Move to another cluster: edit cluster-values/apiserver.yaml only.
 patches:

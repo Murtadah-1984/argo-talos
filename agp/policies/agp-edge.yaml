@@ -146,3 +146,42 @@ spec:
         pattern:
           spec:
             maxReplicas: ">=1"
+---
+# Guard for the openbao-agent Component (agp-new ADR-OPS-005, Amendment 2026-12-13). A workload that opts in to the agent
+# (label agp.io/openbao-agent=enabled) must mount the in-memory volume openbao-secrets read-only in at least one app container,
+# and no app container may mount it writable. Validate only: it never changes the object. The agent (an init container) is
+# the only writer and is not checked here. The pre-push static check S14 (agp-new ops/drills/agp-rendered-check.mjs) enforces
+# the same rule on the rendered manifests, so it holds even while Kyverno is down (its webhook is failurePolicy Ignore).
+apiVersion: kyverno.io/v1
+kind: Policy
+metadata:
+  name: agp-openbao-agent
+  namespace: agp-edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    agp.io/rules: openbao_secrets_mounted_read_only
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: openbao-secrets-mounted-read-only
+      match:
+        any:
+          - resources:
+              kinds: [Deployment, StatefulSet, Job]
+              selector:
+                matchLabels:
+                  agp.io/openbao-agent: enabled
+      validate:
+        message: >-
+          A workload labelled agp.io/openbao-agent=enabled must mount volume openbao-secrets with readOnly: true in at
+          least one app container, and no app container may mount it writable (ADR-OPS-005, openbao-agent Component).
+        deny:
+          conditions:
+            any:
+              - key: "{{ length(request.object.spec.template.spec.containers[].volumeMounts[] | [?name == 'openbao-secrets' && readOnly == `true`]) }}"
+                operator: Equals
+                value: 0
+              - key: "{{ length(request.object.spec.template.spec.containers[].volumeMounts[] | [?name == 'openbao-secrets' && readOnly != `true`]) }}"
+                operator: GreaterThan
+                value: 0

@@ -1,0 +1,29 @@
+# OpenBao agent sidecar, by construction (agp-new docs/adr/ADR-OPS-005, Amendment 2026-12-13: no injector).
+#
+# Use: in a workload's own kustomization (one workload per kustomization),
+#   1. label the workload object (Deployment, StatefulSet or Job) with  agp.io/openbao-agent: enabled
+#   2. run its pod as uid 100 / gid 1000 (the agent's user) or set fsGroup 1000, so it can read the rendered files
+#   3. mount volume `openbao-secrets` read-only into each app container that needs the secrets (explicit on purpose)
+#   4. generate ConfigMap `openbao-agent-config` with keys:
+#        agent.hcl   OpenBao agent config: auto_auth kubernetes (role), templates rendering into /openbao/secrets
+#        ready-file  path of one rendered file; the agent's startup probe waits for it before app containers start
+#   5. components: [<relative path>/components/openbao-agent]
+#
+# What it adds to the pod template:
+#   - label agp.io/openbao-client: "true"  (opt-in to netpol allow-openbao-proxy-egress, so it cannot be forgotten)
+#   - init container `openbao-agent` with restartPolicy: Always (a native sidecar: it starts first, keeps renewing, and is
+#     stopped after the app containers exit, so Jobs still complete). Its startup probe holds the app containers until the
+#     ready-file exists.
+#   - volume openbao-secrets: emptyDir medium Memory, 1Mi (secrets never touch disk; ADR-OPS-005); the agent writes it,
+#     the workload mounts it read-only where it wants (step 3)
+#   - a projected ServiceAccount token, mounted ONLY into the agent (the app containers get no API token)
+#   - ConfigMap openbao-ca (the OpenBao server CA) at /etc/openbao-ca, BAO_CACERT=/etc/openbao-ca/ca.crt
+#   - BAO_ADDR=https://agp-openbao-proxy.agp-system.svc:8200 (TLS end to end through the Tailscale proxy)
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: agent-sidecar.yaml
+    target:
+      group: (apps|batch)
+      kind: (Deployment|StatefulSet|Job)
+      labelSelector: agp.io/openbao-agent=enabled

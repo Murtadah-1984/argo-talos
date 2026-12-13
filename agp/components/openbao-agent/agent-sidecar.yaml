@@ -1,0 +1,82 @@
+# Strategic merge patch applied to every workload the Component's target selects. The kind and name below are
+# placeholders; kustomize applies the patch to each target object.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openbao-agent-target
+spec:
+  template:
+    metadata:
+      labels:
+        agp.io/openbao-client: "true"
+    spec:
+      initContainers:
+        - name: openbao-agent
+          # OpenBao 2.7.3, same release as the server, pinned by multi-arch index digest.
+          image: ghcr.io/openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+          restartPolicy: Always
+          command: ["bao", "agent", "-config=/etc/openbao-agent/agent.hcl"]
+          env:
+            - name: BAO_ADDR
+              value: https://agp-openbao-proxy.agp-system.svc:8200
+            - name: BAO_CACERT
+              value: /etc/openbao-ca/ca.crt
+            - name: AGP_BAO_READY_FILE
+              valueFrom:
+                configMapKeyRef:
+                  name: openbao-agent-config
+                  key: ready-file
+          startupProbe:
+            exec:
+              command: ["sh", "-c", 'test -s "$AGP_BAO_READY_FILE"']
+            periodSeconds: 2
+            failureThreshold: 60
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          volumeMounts:
+            - name: openbao-secrets
+              mountPath: /openbao/secrets
+            - name: openbao-agent-config
+              mountPath: /etc/openbao-agent
+              readOnly: true
+            - name: openbao-ca
+              mountPath: /etc/openbao-ca
+              readOnly: true
+            - name: openbao-sa-token
+              mountPath: /var/run/secrets/openbao
+              readOnly: true
+            - name: openbao-agent-tmp
+              mountPath: /tmp
+      volumes:
+        - name: openbao-secrets
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: openbao-agent-tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: openbao-agent-config
+          configMap:
+            name: openbao-agent-config
+        - name: openbao-ca
+          configMap:
+            name: openbao-ca
+        - name: openbao-sa-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
