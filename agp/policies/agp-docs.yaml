@@ -107,7 +107,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     agp.io/rules: no_wildcard_rbac,no_cluster_admin_binding,hpa_max_replicas
 spec:
-  validationFailureAction: Audit
+  # Enforce since 2026-12-13: the audit review (agp-new ops/runbooks/cluster-baseline.md, task 9.4) found no
+  # violations in 7 Roles and 7 RoleBindings. Kyverno webhook stays failurePolicy Ignore.
+  validationFailureAction: Enforce
   background: true
   rules:
     - name: no-wildcard-roles
@@ -152,7 +154,7 @@ spec:
 # and no app container may mount it writable. Validate only: it never changes the object. The agent (an init container) is
 # the only writer and is not checked here. The pre-push static check S14 (agp-new ops/drills/agp-rendered-check.mjs) enforces
 # the same rule on the rendered manifests, so it holds even while Kyverno is down (its webhook is failurePolicy Ignore).
-# Mode: Enforce (the other two Policies in this file stay Audit until their own per-namespace review, task 9.4).
+# Mode: Enforce. agp-rbac-and-availability is Enforce too; agp-pod-hardening stays Audit until its fixes are verified (task 9.4).
 apiVersion: kyverno.io/v1
 kind: Policy
 metadata:
