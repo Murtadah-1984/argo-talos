@@ -1,4 +1,4 @@
-# AGP-owned Tailscale proxy: lets AGP pods reach OpenBao on the owner's PC (murtadah-zbook.tailfbdb42.ts.net:8200)
+# AGP-owned Tailscale proxy: lets AGP pods reach OpenBao on the always-on Proxmox host (openbao.tailfbdb42.ts.net:8200, TLS)
 # over the tailnet. Namespace agp-system. Independent of the existing `tailscale` namespace / tailscale-0 pod, which is not
 # used or touched. Result for clients: a plain TCP ClusterIP Service agp-openbao-proxy:8200 in agp-system.
 #
@@ -6,9 +6,12 @@
 #   Container 1 (tailscale): tailscaled in userspace-networking mode (containerboot, TS_USERSPACE=true). No /dev/net/tun, no NET_ADMIN, no
 #          privileged, no root, no iptables, read-only root filesystem, all capabilities dropped. It exposes an HTTP
 #          CONNECT proxy on 127.0.0.1:1055 that dials tailnet peers (MagicDNS names included) from inside tailscaled.
-#   Container 2 (socat): sidecar, TCP-LISTEN:8200 -> PROXY (HTTP CONNECT) 127.0.0.1:1055 -> murtadah-zbook...:8200. It turns the
+#   Container 2 (socat): sidecar, TCP-LISTEN:8200 -> PROXY (HTTP CONNECT) 127.0.0.1:1055 -> openbao.tailfbdb42.ts.net:8200. It turns the
 #          tailnet dial into an ordinary TCP port that the Service can front. Plain TCP pass-through: OpenBao TLS stays
 #          end to end between the AGP client and OpenBao, the proxy never sees plaintext.
+#          Hostname check: clients dial agp-openbao-proxy.agp-system(.svc), so OpenBao's certificate must carry those
+#          names as SANs, or the client must set the TLS server name to openbao.tailfbdb42.ts.net
+#          (agp-new ops/runbooks/openbao-tls-regen.md). Clients trust the CA from ConfigMap openbao-ca (VAULT_CACERT).
 #   Rejected: Tailscale's own egress proxy mode (TS_TAILNET_TARGET_FQDN/TS_TAILNET_TARGET_IP, TS_EGRESS_PROXIES_CONFIG_PATH).
 #          It works by installing iptables DNAT rules, which needs NET_ADMIN and a non-userspace tailscaled. Not allowed by
 #          Pod Security baseline-with-restricted-audit and not wanted here.
@@ -25,7 +28,7 @@
 #   2. The owner creates the auth key (reusable, ephemeral, tagged tag:agp-proxy) and the Secret, from a local shell:
 #        kubectl -n agp-system create secret generic agp-tailscale-auth --from-literal=TS_AUTHKEY=tskey-auth-...
 #      The Secret is NOT in git and NOT managed by the Argo Application (never rendered here, so prune and selfHeal ignore it).
-#   3. The owner sets the tailnet ACL: tag:agp-proxy may reach murtadah-zbook:8200 (nothing else).
+#   3. The owner sets the tailnet ACL: tag:agp-proxy may reach openbao (tag or host) on tcp:8200 (nothing else).
 #   4. A follow-up commit changes replicas: 0 to replicas: 1. Argo rolls it out. Then run the live reachability check.
 #
 # STATE: emptyDir only (--state=mem: via containerboot, no TS_KUBE_SECRET, no service account token). The node is ephemeral,
@@ -162,7 +165,7 @@ spec:
           # The target is the MagicDNS name, resolved inside tailscaled (pod DNS is not involved).
           args:
             - TCP-LISTEN:8200,fork,reuseaddr
-            - PROXY:127.0.0.1:murtadah-zbook.tailfbdb42.ts.net:8200,proxyport=1055
+            - PROXY:127.0.0.1:openbao.tailfbdb42.ts.net:8200,proxyport=1055
           ports:
             - { name: openbao, containerPort: 8200, protocol: TCP }
           securityContext:
