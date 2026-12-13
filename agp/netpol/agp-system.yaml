@@ -71,7 +71,9 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [cloudnative-pg, kyverno]
+        # Real pod labels (kubectl get pods -n agp-system --show-labels, 2026-12-13): only the Kyverno
+        # admission controller and the CNPG operator serve webhooks on 9443.
+        values: [cloudnative-pg, kyverno-admission-controller]
   policyTypes: [Ingress]
   ingress:
     - from:
