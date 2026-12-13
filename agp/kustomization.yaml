@@ -25,7 +25,7 @@ resources:
   - tailscale-proxy/netpol.yaml
   - tailscale-proxy/proxy.yaml
   - openbao-auth/reviewer.yaml
-  - openbao-ca/configmap.yaml
+  - openbao-check/reachability-job.yaml
 # Cluster-specific values (API server addresses) live in one file, patched onto every allow-apiserver-egress policy.
 # Move to another cluster: edit cluster-values/apiserver.yaml only.
 patches:
@@ -35,3 +35,24 @@ patches:
       version: v1
       kind: NetworkPolicy
       name: allow-apiserver-egress
+# OpenBao server CA (public; CN=OpenBao-CA, SHA-256 6A:50:A4:87:...:B6:4B:23, from /opt/openbao/tls/openbao-ca.crt on the
+# Proxmox host). One source file, one ConfigMap per namespace that needs it, so the copies cannot drift.
+# agp-system: read by the OpenBao agent injector as AGENT_INJECT_BAO_CACERT_BYTES. agp-apps: mounted by pods that call
+# OpenBao directly (BAO_CACERT=/etc/openbao-ca/ca.crt), starting with the reachability check.
+configMapGenerator:
+  - name: openbao-ca
+    namespace: agp-system
+    files:
+      - ca.crt=openbao-ca/ca.crt
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+  - name: openbao-ca
+    namespace: agp-apps
+    files:
+      - ca.crt=openbao-ca/ca.crt
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"

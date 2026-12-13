@@ -1,0 +1,62 @@
+# One-shot live check: an AGP pod in agp-apps reaches OpenBao through the Tailscale proxy and verifies its certificate
+# against the openbao-ca CA (no -k). Expected log: the sys/health JSON and "HTTP 200 verify=0".
+# Path: agp-apps pod -> allow-openbao-proxy-egress -> agp-openbao-proxy.agp-system.svc:8200 -> socat -> tailscaled ->
+# openbao.tailfbdb42.ts.net:8200 (Proxmox). TLS runs end to end; the certificate carries the proxy Service names as SANs.
+# A Job is immutable: to run the check again, bump the -N suffix in the name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agp-openbao-reachability-1
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agp-openbao-reachability
+        # Opt-in to the egress rule allow-openbao-proxy-egress (netpol/agp-apps.yaml).
+        agp.io/openbao-client: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: curl
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: ["curl"]
+          args:
+            - --silent
+            - --show-error
+            - --fail-with-body
+            - --max-time
+            - "20"
+            - --cacert
+            - /etc/openbao-ca/ca.crt
+            - --write-out
+            - "\nHTTP %{http_code} verify=%{ssl_verify_result}\n"
+            - https://agp-openbao-proxy.agp-system.svc:8200/v1/sys/health
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          volumeMounts:
+            - name: openbao-ca
+              mountPath: /etc/openbao-ca
+              readOnly: true
+      volumes:
+        - name: openbao-ca
+          configMap:
+            name: openbao-ca
