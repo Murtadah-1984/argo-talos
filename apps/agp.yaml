@@ -36,3 +36,16 @@ spec:
       kind: ValidatingWebhookConfiguration
       jqPathExpressions:
         - .webhooks[]?.clientConfig.caBundle
+    # From the Argo diff of 61b935b: the vendored Kyverno chart renders `labels: {}` on the policies.kyverno.io CRDs; the
+    # API server stores no labels field. Only an EMPTY labels map is ignored, so a real label change still shows as drift.
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      jqPathExpressions:
+        - .metadata.labels | select(. == {})
+    # From the same diff: Kyverno's mutate-policy webhook adds its per-rule defaults on create. Only these two
+    # fields are ignored; any other change to the rules still shows as drift.
+    - group: kyverno.io
+      kind: Policy
+      jqPathExpressions:
+        - .spec.rules[]?.skipBackgroundRequests
+        - .spec.rules[]?.validate.allowExistingViolations
