@@ -39,6 +39,8 @@ spec:
         app.kubernetes.io/part-of: bc-control-plane
     spec:
       serviceAccountName: bc-control-plane-migrate
+      imagePullSecrets:
+        - name: harbor-pull-secret   # robot account, SealedSecret per namespace (common/pull-secrets)
       automountServiceAccountToken: false
       restartPolicy: Never
       securityContext:

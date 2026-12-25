@@ -33,6 +33,8 @@ spec:
         agp.io/config-revision: "1"
     spec:
       serviceAccountName: bc-control-plane-audit
+      imagePullSecrets:
+        - name: harbor-pull-secret   # robot account, SealedSecret per namespace (common/pull-secrets)
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:

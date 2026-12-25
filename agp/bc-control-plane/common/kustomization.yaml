@@ -8,6 +8,9 @@ resources:
   - serviceaccounts.yaml
   - netpol.yaml
   - egress-anchor.yaml
+  # harbor-pull-secret for the Job (agp-data) and the audit appender (agp-system); agp-apps keeps its hand-made Secret.
+  - pull-secrets/harbor-pull-secret.agp-data.sealed.yaml
+  - pull-secrets/harbor-pull-secret.agp-system.sealed.yaml
 configMapGenerator:
   - name: bc-control-plane-env
     namespace: agp-apps
