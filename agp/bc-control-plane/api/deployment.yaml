@@ -1,0 +1,127 @@
+# Control Plane API (profile api): the Fastify server behind APISIX. Two replicas, spread across nodes, zero-unavailable rollout.
+# Image: pinned by digest (owner build, task 29.5 preparation): harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2.
+# One image for the api, worker and audit-appender profiles (AGP_PROFILE) and the migration Job (command override). Signature verification pending owner confirmation.
+# Secrets: only files from the openbao-agent Component, volume `openbao-secrets`, mounted read-only (Kyverno agp-openbao-agent).
+# Non-secret settings: ConfigMap bc-control-plane-env (common/env.properties) plus the profile values in `env` below.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bc-control-plane-api
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: bc-control-plane
+    agp.io/openbao-agent: enabled
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bc-control-plane
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bc-control-plane
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: bc-control-plane
+      annotations:
+        agp.io/config-revision: "1"
+    spec:
+      serviceAccountName: bc-control-plane-api
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: bc-control-plane
+              app.kubernetes.io/component: api
+      containers:
+        - name: bc-control-plane
+          image: "harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: bc-control-plane-env
+          env:
+            - name: AGP_PROFILE
+              value: api
+            - name: AGP_SERVICE_IDENTITY
+              value: spiffe://agp/ns/agp-apps/sa/bc-control-plane-api
+            # DEV ONLY (task 29.5): file caller directory and the public key of the signed context (ConfigMap bc-control-plane-dev-callers).
+            # config.ts refuses both variables outside AGP_ENVIRONMENT=dev, so this block cannot be carried into staging or production.
+            - name: AGP_DEV_CALLER_DIRECTORY_FILE
+              value: /etc/agp-dev-callers/dev-callers.json
+            - name: AGP_DEV_CONTEXT_PUBLIC_KEY_FILE
+              value: /etc/agp-dev-callers/context-public-key.pem
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=384
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests: { cpu: 250m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: openbao-secrets
+              mountPath: /openbao/secrets
+              readOnly: true
+            - name: agp-pg-ca
+              mountPath: /etc/agp-pg-ca
+              readOnly: true
+            - name: dev-callers
+              mountPath: /etc/agp-dev-callers
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: dev-callers
+          configMap:
+            name: bc-control-plane-dev-callers
+        - name: agp-pg-ca
+          configMap:
+            name: agp-pg-ca
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

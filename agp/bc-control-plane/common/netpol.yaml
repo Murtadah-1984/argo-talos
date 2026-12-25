@@ -1,0 +1,231 @@
+# NetworkPolicies of bc-control-plane (task 29.3; Req 16.1 to 16.9, 24.2). Wave -1, with the other policies. The namespaces keep their
+# default-deny-all, allow-dns-egress and allow-intra-namespace (agp/netpol/*.yaml); these ADD only what the workloads need:
+#   database (CNPG Pooler, transaction mode), the OpenBao/KMS proxy, Temporal (worker only), ingress to the API from APISIX.
+# There is NO general internet egress and no egress proxy exists in the cluster yet: the TSA client and the WORM store (task 29.2)
+# stay unreachable until the owner fills the destinations of egress-anchor.yaml (placeholders, PENDING; the anchor job is BLOCKED on them;
+# gap-disposition.md, "Task 29.5 preparation").
+---
+# api: PostgreSQL through the Pooler agp-pg-pooler-rw (agp-data) only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-db-egress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: api
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-data
+          podSelector:
+            matchLabels:
+              cnpg.io/poolerName: agp-pg-pooler-rw
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# worker: PostgreSQL through the Pooler only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-worker-db-egress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: worker
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-data
+          podSelector:
+            matchLabels:
+              cnpg.io/poolerName: agp-pg-pooler-rw
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# KMS (OpenBao Transit) and secret delivery: only the AGP Tailscale proxy in agp-system, TCP 8200. Same target as allow-openbao-proxy-egress,
+# stated here so the workloads do not depend on the opt-in label alone.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-openbao-egress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/part-of
+        operator: In
+        values: [bc-control-plane]
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [api, worker]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agp-tailscale-proxy
+      ports:
+        - { protocol: TCP, port: 8200 }
+---
+# worker: the dev Temporal frontend (gRPC) in agp-temporal (Application `temporal`, platform/temporal; labels from its Deployment). Dev only: the
+# production frontend of platform-operations (ADR-CP-004, mTLS) needs its own namespace and labels here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-temporal-egress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: worker
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-temporal
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: temporal
+              app.kubernetes.io/component: frontend
+      ports:
+        - { protocol: TCP, port: 7233 }
+---
+# The migration Job runs in agp-data (it reads the CNPG superuser Secret there) and reaches the primary instance directly (the advisory lock
+# of the migration runner needs one session, not the transaction Pooler). That traffic stays inside agp-data and is covered by the
+# namespace's allow-intra-namespace and allow-dns-egress (agp/netpol/agp-data.yaml), so no policy of its own is needed. It has no
+# OpenBao or internet egress.
+---
+# API ingress: only from the ingress-nginx controller pods in namespace ingress-nginx (labels read from the running controller on 2026-12-26),
+# only the container port 8080 (the controller connects to the pod, not to the Service port).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-api-ingress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+              app.kubernetes.io/component: controller
+      ports:
+        - { protocol: TCP, port: 8080 }
+---
+# audit appender: PostgreSQL through the Pooler only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-audit-db-egress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: audit-appender
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-data
+          podSelector:
+            matchLabels:
+              cnpg.io/poolerName: agp-pg-pooler-rw
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# audit appender: the AGP Tailscale proxy, TCP 8200 (also covered by allow-intra-namespace; explicit on purpose).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-audit-openbao-egress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: audit-appender
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agp-tailscale-proxy
+      ports:
+        - { protocol: TCP, port: 8200 }
+---
+# agp-data: the Pooler accepts the Control Plane workloads (agp-apps and agp-system) on 5432. Closes the TODO in agp/netpol/agp-data.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-pooler-ingress
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/poolerName: agp-pg-pooler-rw
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-apps
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/part-of
+                operator: In
+                values: [bc-control-plane]
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [api, worker]
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: bc-control-plane
+              app.kubernetes.io/component: audit-appender
+      ports:
+        - { protocol: TCP, port: 5432 }

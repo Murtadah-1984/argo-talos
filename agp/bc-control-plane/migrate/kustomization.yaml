@@ -1,0 +1,8 @@
+# Migration Job (Argo CD Sync hook at wave 3, before the Deployments of wave 4). One workload per kustomization.
+# Runs in agp-data (next to the CNPG superuser Secret it reads, see job.yaml). No openbao-agent Component: the login is the CNPG
+# superuser Secret, not an OpenBao secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agp-data
+resources:
+  - job.yaml

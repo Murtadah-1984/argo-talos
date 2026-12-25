@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "note": "DEV ONLY caller directory of the live e2e (AGP_E2E_TARGET=live). The personIds equal AGP_E2E_PERSONS and the second tenantId equals AGP_E2E_SECOND_TENANT_ID of the runner's e2e.env (outside the repo); all ids are UUIDv7 and not secret. No secret belongs in this file. Read by AGP_DEV_CALLER_DIRECTORY_FILE; refused outside AGP_ENVIRONMENT=dev.",
+  "persons": [
+    {
+      "personId": "01a2af35-ec0d-7f6d-ac1b-d5122f579683",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "00000000-0000-0000-0000-000000000000", "roles": ["tenant_operator"] }]
+    },
+    {
+      "personId": "01a2af35-ec0d-7e6a-a49a-1f648fc1445b",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "00000000-0000-0000-0000-000000000000", "roles": ["program_owner"] }]
+    },
+    {
+      "personId": "01a2af35-ec0d-71dc-81a7-42d60c98219f",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "00000000-0000-0000-0000-000000000000", "roles": ["ciso"] }]
+    },
+    {
+      "personId": "01a2af35-ec0d-7eb9-a1f0-6c701431106f",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "00000000-0000-0000-0000-000000000000", "roles": ["ciso"] }]
+    },
+    {
+      "personId": "01a2af35-ec0d-75fc-b820-4524e75db704",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "00000000-0000-0000-0000-000000000000", "roles": ["program_owner"] }]
+    },
+    {
+      "personId": "01a2af35-ec0d-747a-be4d-629500e4062f",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "00000000-0000-0000-0000-000000000000", "roles": ["auditor"] }]
+    },
+    {
+      "personId": "01a2af35-ec0e-7a58-8f5a-806cd62c1409",
+      "loa": 3,
+      "recentAuthentication": true,
+      "scopes": [{ "tenantId": "01a2af35-ec0d-7922-900a-4cdd351383f6", "roles": ["auditor"] }]
+    }
+  ]
+}

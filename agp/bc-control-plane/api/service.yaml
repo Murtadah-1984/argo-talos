@@ -1,0 +1,20 @@
+# ClusterIP Service of the API. targetPort 8080 is AGP_HTTP_PORT (config.ts default). Reached only through ingress-nginx (ingress.yaml, allow-bc-control-plane-api-ingress).
+apiVersion: v1
+kind: Service
+metadata:
+  name: bc-control-plane-api
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

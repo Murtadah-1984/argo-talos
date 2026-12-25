@@ -1,0 +1,15 @@
+# At least one API replica stays up during a node drain (two replicas, spread across nodes).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: bc-control-plane-api
+  labels:
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bc-control-plane
+      app.kubernetes.io/component: api

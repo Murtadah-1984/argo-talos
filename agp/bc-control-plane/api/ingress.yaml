@@ -1,0 +1,31 @@
+# Edge of the Control Plane API: the cluster's ingress-nginx (IngressClass `nginx`, LoadBalancer 192.172.0.11), not APISIX (owner decision 2026-12-26).
+# Change set 2 of task 29.5, staged in agp-new only until its blockers are cleared (gap-disposition.md).
+# Host: the clone's domain is arajeez-cloud.com (gitlab.*, registry.*, s3.*, minio.*), so the host follows `<name>.arajeez-cloud.com`.
+#   `cp-api.arajeez-cloud.com` is a CHOICE of this task: the owner confirms it and adds the DNS record to 192.172.0.11.
+# TLS: NO `tls` block and no cert-manager annotation on purpose. The clone has no Ingress and no ClusterIssuer (README: "No ClusterIssuer yet"),
+#   and the platform terminates HTTPS in Caddy (platform/minio/values.yaml). Naming an issuer that does not exist would leave the Ingress
+#   without a certificate. PENDING owner: either Caddy forwards to 192.172.0.11, or a ClusterIssuer is created and `tls` + the
+#   `cert-manager.io/cluster-issuer` annotation are added here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bc-control-plane-api
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: cp-api.arajeez-cloud.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bc-control-plane-api
+                port:
+                  name: http

@@ -1,0 +1,94 @@
+# Egress path of the anchor job to the RFC 3161 TSA and the compliance-mode WORM store (task 29.5 preparation; Req 9.1 to 9.7, design 3.4).
+#
+# WHERE: the anchor job runs in the audit appender profile (design.md section 2: "the single serialized writer of every chain, the anchor job,
+# the integrity verifier, and the anomaly analyzer"), so the policies select component `audit-appender` in agp-system.
+#
+# STATUS: THE ANCHOR JOB IS BLOCKED on this path and on its destinations. Every destination below is a PLACEHOLDER marked
+# `agp.io/pending: owner-input`. Nothing here names a real host or address:
+#   - the ExternalName targets use the reserved `.invalid` suffix (RFC 6761), which never resolves;
+#   - the ipBlock uses 192.0.2.1/32 (TEST-NET-1, RFC 5737, documentation only, never routed).
+# So applying this file as it stands allows no real traffic: the anchor job still cannot reach the TSA or the WORM store, which is the
+# fail-closed state. The owner replaces the three PENDING values per destination (hostname, address, port) and removes the pending
+# annotation; tests/ops/bc-control-plane-manifests.test.ts pins the placeholders (it fails once they are replaced), so the owner updates it in the same change.
+#
+# No general internet egress and no egress proxy exist in the cluster (netpol.yaml). A route is a stable in-cluster name for the destination
+# (ExternalName Service): the client configuration names `bc-control-plane-tsa` and `bc-control-plane-worm`, so a change of destination is a
+# change of this file only. The outbound client still goes through the Shared_HTTP_Client (tech rule).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bc-control-plane-tsa
+  namespace: agp-system
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: audit-appender
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    agp.io/pending: owner-input
+    agp.io/pending-values: hostname
+spec:
+  type: ExternalName
+  externalName: tsa.pending.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bc-control-plane-worm
+  namespace: agp-system
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: audit-appender
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    agp.io/pending: owner-input
+    agp.io/pending-values: hostname
+spec:
+  type: ExternalName
+  externalName: worm.pending.invalid
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-audit-tsa-egress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    agp.io/pending: owner-input
+    agp.io/pending-values: cidr,port
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: audit-appender
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.1/32
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-audit-worm-egress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    agp.io/pending: owner-input
+    agp.io/pending-values: cidr,port
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: audit-appender
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.1/32
+      ports:
+        - { protocol: TCP, port: 443 }

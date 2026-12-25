@@ -1,0 +1,41 @@
+# AGP Control Plane (bc-control-plane, spec 02-bc-control-plane, task 29.5 change set 2): api, worker, audit appender, migration Job.
+# Manifests live in agp/bc-control-plane (a directory that agp/kustomization.yaml does NOT include, so Application `agp` does not render it twice).
+# Project `agp`: its destinations are the agp-* namespaces. This Application spans three of them (agp-apps, agp-system, agp-data); each resource names its
+# own namespace, so spec.destination.namespace is only the default.
+#
+# Order inside this Application (resource sync-wave annotations): NetworkPolicies -1, ServiceAccounts/ConfigMaps/agent config 2, the migration Job
+# (Sync hook, BeforeHookCreation) 3, Deployments/Service/Ingress/PDBs 4. A failed Job stops the sync, so the Deployments never start against an old schema.
+# Application wave 1: after `agp` (wave 0: namespaces, Kyverno, CNPG Cluster and the superuser Secret) of the same root sync.
+# The first sync can still race the CNPG cluster (the migration needs Secret agp-pg-superuser); `retry` repeats it.
+# DEV: the pods wait in Init until the OpenBao database static roles exist (setup-bc-control-plane.sh step 5, owner).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bc-control-plane
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: agp
+  source:
+    repoURL: https://github.com/Murtadah-1984/argo-talos.git
+    targetRevision: main
+    path: agp/bc-control-plane
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: agp-apps
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

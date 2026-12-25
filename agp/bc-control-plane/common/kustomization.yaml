@@ -1,0 +1,64 @@
+# Shared parts of bc-control-plane (task 29.3): identities, network policies, the non-secret environment, the database CA.
+# One ConfigMap source, one ConfigMap per namespace (same pattern as openbao-ca in agp/kustomization.yaml), so the copies cannot drift.
+# The names carry no hash suffix: the Deployments name them in envFrom and in the volume. A change to a value needs a rollout
+# (bump the `agp.io/config-revision` annotation of the Deployment, or restart through Git; the cluster is never touched by hand).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccounts.yaml
+  - netpol.yaml
+  - egress-anchor.yaml
+configMapGenerator:
+  - name: bc-control-plane-env
+    namespace: agp-apps
+    envs:
+      - env.properties
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+  - name: bc-control-plane-env
+    namespace: agp-system
+    envs:
+      - env.properties
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+  # DEV ONLY (task 29.5): the file caller directory and the PUBLIC key that verifies the signed context, for the api profile in agp-apps.
+  # Both are PENDING owner input (dev-callers.json person ids and second tenant id, dev-context-public-key.pem). No secret: the
+  # private half of the key stays with the e2e runner. The worker and the audit appender resolve no callers and do not mount it.
+  - name: bc-control-plane-dev-callers
+    namespace: agp-apps
+    files:
+      - dev-callers.json=dev-callers.json
+      - context-public-key.pem=dev-context-public-key.pem
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+  - name: agp-pg-ca
+    namespace: agp-apps
+    files:
+      - ca.crt=pg-ca/ca.crt
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+  - name: agp-pg-ca
+    namespace: agp-system
+    files:
+      - ca.crt=pg-ca/ca.crt
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+  # The migration Job runs in agp-data and verifies the database certificate with the same CA.
+  - name: agp-pg-ca
+    namespace: agp-data
+    files:
+      - ca.crt=pg-ca/ca.crt
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"

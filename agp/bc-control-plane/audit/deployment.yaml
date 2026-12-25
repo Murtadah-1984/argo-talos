@@ -1,0 +1,110 @@
+# Control Plane audit appender (profile audit-appender): the SINGLE chain writer (design 2.1). One replica, Recreate strategy, so two appenders never overlap on a rollout. It runs no workflows or timers.
+# Image: pinned by digest (owner build, task 29.5 preparation): harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2.
+# One image for the api, worker and audit-appender profiles (AGP_PROFILE) and the migration Job (command override). Signature verification pending owner confirmation.
+# Secrets: only files from the openbao-agent Component, volume `openbao-secrets`, mounted read-only (Kyverno agp-openbao-agent).
+# Non-secret settings: ConfigMap bc-control-plane-env (common/env.properties) plus the profile values in `env` below.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bc-control-plane-audit
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: audit-appender
+    app.kubernetes.io/part-of: bc-control-plane
+    agp.io/openbao-agent: enabled
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bc-control-plane
+      app.kubernetes.io/component: audit-appender
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bc-control-plane
+        app.kubernetes.io/component: audit-appender
+        app.kubernetes.io/part-of: bc-control-plane
+      annotations:
+        agp.io/config-revision: "1"
+    spec:
+      serviceAccountName: bc-control-plane-audit
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bc-control-plane
+          image: "harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: bc-control-plane-env
+          env:
+            - name: AGP_PROFILE
+              value: audit-appender
+            - name: AGP_SERVICE_IDENTITY
+              value: spiffe://agp/ns/agp-system/sa/bc-control-plane-audit
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=192
+            - name: AGP_AUDIT_MARKER_KEY_BASE
+              value: audit-marker
+            - name: AGP_AUDIT_MARKER_KEY_VERSION
+              value: "1"
+            - name: AGP_AUDIT_PRODUCER_GRANTS
+              value: '{"spiffe://agp/ns/agp-apps/sa/bc-control-plane-api":["*"],"spiffe://agp/ns/agp-apps/sa/bc-control-plane-worker":["*"]}'
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: openbao-secrets
+              mountPath: /openbao/secrets
+              readOnly: true
+            - name: agp-pg-ca
+              mountPath: /etc/agp-pg-ca
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: agp-pg-ca
+          configMap:
+            name: agp-pg-ca
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

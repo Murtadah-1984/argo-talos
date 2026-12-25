@@ -1,0 +1,13 @@
+# bc-control-plane in the agp cluster (task 29.3, spec 02-bc-control-plane). Staged copy of talos-argocd/agp/bc-control-plane/.
+# Deployed by its own Argo CD Application (talos-argocd/workloads/apps/bc-control-plane.yaml, path agp/bc-control-plane, project agp), NOT through
+# talos-argocd/agp/kustomization.yaml (adding it there would render it twice). Sync waves: NetworkPolicies -1, ConfigMaps/ServiceAccounts 2, migration Job 3, Deployments 4.
+# Each workload is its own kustomization because the openbao-agent Component patches the workloads labelled agp.io/openbao-agent=enabled
+# and generates one `openbao-agent-config` per workload (ADR-OPS-005; one workload per kustomization).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - common
+  - api
+  - worker
+  - audit
+  - migrate

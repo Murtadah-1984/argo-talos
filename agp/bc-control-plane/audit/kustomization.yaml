@@ -1,0 +1,17 @@
+# Control Plane audit appender (profile audit-appender), namespace agp-system. One workload per kustomization.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agp-system
+resources:
+  - deployment.yaml
+configMapGenerator:
+  - name: openbao-agent-config
+    files:
+      - agent.hcl
+    literals:
+      - ready-file=/openbao/secrets/cursor-mac-key
+    options:
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+components:
+  - ../../components/openbao-agent

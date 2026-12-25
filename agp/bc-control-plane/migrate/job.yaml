@@ -1,0 +1,113 @@
+# Migration Job of bc-control-plane (task 29.3; Req 16.1 to 16.9, 24.2). Runs services/bc-control-plane/src/migrate-main.ts: the repo's
+# `migrate` of @agp/kernel-db over migrations/ (ordered, checksummed, one transaction per file, advisory lock). Forward-only; contract
+# migrations never run here.
+#
+# Hook choice: Argo CD hook `Sync` at wave 3, NOT `PreSync`. A PreSync hook runs before every resource of the sync, including its own
+# ServiceAccount, ConfigMap and network policies (waves -1 and 2), so the first install would fail. As a Sync hook it runs after those
+# and before the Deployments (wave 4), which wait for it. BeforeHookCreation deletes the previous Job so an updated image can re-run it
+# (a Job is immutable). A failed Job stops the sync: the Deployments are not updated against an old schema.
+# Image: the same digest as the Deployments (one image, another command: `node --import tsx src/migrate-main.ts` overrides the ENTRYPOINT).
+#
+# Login (owner decision, task 29.5 preparation): the CNPG SUPERUSER secret `agp-pg-superuser` (keys `username`, `password`; the CNPG
+# convention `<cluster>-superuser`, cluster `agp-pg`). Migration 0003 creates BYPASSRLS roles, so the login must be a superuser. This needs
+# `enableSuperuserAccess: true` on the cluster: it is a kustomize patch in GitOps, deploy/argo-talos/agp/data/patch-cluster-exposure.yaml (wired in agp/kustomization.yaml; the
+# owner copies it into argo-talos, not here). OPEN PRODUCTION DECISION: dev accepts the CNPG superuser; production must decide whether to keep it
+# (gap-disposition.md, "Task 29.5 preparation").
+# Namespace: a Secret cannot be read across namespaces, and a copy would carry the value into Git or a second store, so the Job runs in
+# agp-data, next to the secret and the primary. The password reaches the process as a read-only secret volume file (no OpenBao agent).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bc-control-plane-migrate
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bc-control-plane
+        app.kubernetes.io/component: migrate
+        app.kubernetes.io/part-of: bc-control-plane
+    spec:
+      serviceAccountName: bc-control-plane-migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: "harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2"
+          imagePullPolicy: IfNotPresent
+          command: ["node", "--import", "tsx", "src/migrate-main.ts"]
+          env:
+            - name: AGP_DB_HOST
+              value: agp-pg-rw.agp-data.svc
+            - name: AGP_DB_PORT
+              value: "5432"
+            - name: AGP_DB_NAME
+              value: agp
+            - name: AGP_DB_SSL
+              value: "true"
+            # The login name comes from the CNPG superuser Secret (key `username`); the value is never written here.
+            - name: AGP_MIGRATE_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: agp-pg-superuser
+                  key: username
+            - name: AGP_SECRETS_DIR
+              value: /run/agp-migrate
+            - name: AGP_MIGRATIONS_DIR
+              value: /app/services/bc-control-plane/migrations
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/agp-pg-ca/ca.crt
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          volumeMounts:
+            - name: superuser-password
+              mountPath: /run/agp-migrate
+              readOnly: true
+            - name: agp-pg-ca
+              mountPath: /etc/agp-pg-ca
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Only the `password` key, as the file `db-migrator-password` that migrate-main.ts reads (MIGRATOR_PASSWORD_SECRET).
+        - name: superuser-password
+          secret:
+            secretName: agp-pg-superuser
+            defaultMode: 0440
+            items:
+              - key: password
+                path: db-migrator-password
+        - name: agp-pg-ca
+          configMap:
+            name: agp-pg-ca
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

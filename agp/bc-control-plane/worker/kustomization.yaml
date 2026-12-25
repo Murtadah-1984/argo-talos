@@ -1,0 +1,20 @@
+# Control Plane Temporal worker (profile worker). One workload per kustomization (see api/kustomization.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agp-apps
+resources:
+  - deployment.yaml
+  - pdb.yaml
+configMapGenerator:
+  - name: bc-control-plane-worker-agent-config
+    files:
+      - agent.hcl
+    literals:
+      - ready-file=/openbao/secrets/cursor-mac-key
+    options:
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+components:
+  - ../../components/openbao-agent
+patches:
+  - path: agent-config-name.patch.yaml

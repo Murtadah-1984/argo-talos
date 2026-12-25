@@ -3,4 +3,5 @@ kind: Kustomization
 # Add one Application per workload, then list it here:
 # resources:
 #   - homepage.yaml
-resources: []
+resources:
+  - bc-control-plane.yaml

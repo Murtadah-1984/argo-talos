@@ -1,0 +1,22 @@
+# The openbao-agent Component hard-codes the ConfigMap name openbao-agent-config. Three workloads share the namespace agp-apps,
+# so each one generates its own ConfigMap (agent-config-name below) and this patch points the Component's references at it.
+# Applied after the Component. agp-system holds one workload and keeps the Component's default name.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bc-control-plane-worker
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: openbao-agent
+          env:
+            - name: AGP_BAO_READY_FILE
+              valueFrom:
+                configMapKeyRef:
+                  name: bc-control-plane-worker-agent-config
+                  key: ready-file
+      volumes:
+        - name: openbao-agent-config
+          configMap:
+            name: bc-control-plane-worker-agent-config

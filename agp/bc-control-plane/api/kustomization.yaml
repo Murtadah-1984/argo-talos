@@ -1,0 +1,23 @@
+# Control Plane API (profile api). One workload per kustomization: the Component patches this Deployment and the generated
+# openbao-agent-config belongs to it alone.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: agp-apps
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - pdb.yaml
+configMapGenerator:
+  - name: bc-control-plane-api-agent-config
+    files:
+      - agent.hcl
+    literals:
+      - ready-file=/openbao/secrets/cursor-mac-key
+    options:
+      annotations:
+        argocd.argoproj.io/sync-wave: "2"
+components:
+  - ../../components/openbao-agent
+patches:
+  - path: agent-config-name.patch.yaml
