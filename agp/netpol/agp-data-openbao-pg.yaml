@@ -1,0 +1,25 @@
+# Ingress to the agp-pg primary from the OpenBao host only, on 5432 (through Service agp-pg-rw-lb, data/pg-rw-lb.yaml).
+# Additive: the agp-data policies default-deny-all, allow-intra-namespace, allow-dns-egress and allow-cnpg-operator-ingress (netpol/agp-data.yaml)
+# are unchanged. NetworkPolicies are additive, so this adds one allow and removes none; default deny stays.
+# The ipBlock only matches the real client address because the Service uses externalTrafficPolicy: Local (source IP preserved).
+# 172.16.50.6/32 is the OpenBao host (owner, 2026-12-26), the same value as loadBalancerSourceRanges in the Service.
+# PENDING owner check: no NAT between the OpenBao host and 192.172.0.20 (`ip route get 192.172.0.20` on the OpenBao host); with NAT the pod sees another source.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-openbao-postgres-ingress
+  namespace: agp-data
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: agp-pg
+      cnpg.io/instanceRole: primary
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.16.50.6/32
+      ports:
+        - { protocol: TCP, port: 5432 }

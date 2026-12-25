@@ -1,0 +1,108 @@
+# Dev Temporal server for the AGP Control Plane (task 29.5; owner decision 1 of 2026-12-26). Owner: platform-operations (design 3.12, Open O-1).
+#
+# DEV ONLY. Single replica, `temporal server start-dev`: IN-MEMORY store, so EVERY workflow, timer and history is LOST when the pod restarts
+# or is rescheduled. No TLS, no authentication (the bc-control-plane config accepts that only in the dev environment, see gap-disposition.md).
+# Production runs the shared Temporal cluster of platform-operations (ADR-CP-004); this manifest is not copied there.
+#
+# Image, command and namespace creation are copied from deploy/docker-compose.dev.yml (service `temporal`): the same digest (index digest,
+# linux/amd64 and linux/arm64), the same background loop that creates the Temporal namespace `agp` with 168h retention once the frontend
+# answers, and `exec` so the server is PID 1. One difference from the compose line: `--headless` replaces `--ui-ip/--ui-port` (no UI is served).
+# The readiness probe is a TCP check on 7233 (owner decision), so the pod can be Ready a moment before the Temporal namespace exists; a worker
+# retries until it does.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal
+  labels:
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/component: frontend
+    app.kubernetes.io/part-of: agp-temporal
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    agp.io/owner: platform-operations
+    agp.io/dev-only: "true"
+spec:
+  replicas: 1
+  # One in-memory instance: never two at once.
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal
+        app.kubernetes.io/component: frontend
+        app.kubernetes.io/part-of: agp-temporal
+      annotations:
+        agp.io/owner: platform-operations
+        agp.io/dev-only: "true"
+    spec:
+      serviceAccountName: temporal
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: temporal
+          # temporalio/temporal 1.10.2 (Temporal CLI 1.10.2, server 1.32.3, UI 2.56.4); same digest as deploy/docker-compose.dev.yml.
+          image: temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              ( until temporal operator namespace describe --address 127.0.0.1:7233 --namespace "$AGP_TEMPORAL_NAMESPACE" >/dev/null 2>&1
+              || temporal operator namespace create --address 127.0.0.1:7233 --namespace "$AGP_TEMPORAL_NAMESPACE" --retention "$AGP_TEMPORAL_RETENTION" >/dev/null 2>&1;
+              do sleep 1; done ) &
+              exec temporal server start-dev --ip 0.0.0.0 --port 7233 --headless
+          env:
+            - name: AGP_TEMPORAL_NAMESPACE
+              value: agp
+            - name: AGP_TEMPORAL_RETENTION
+              value: 168h
+          ports:
+            - name: grpc
+              containerPort: 7233
+              protocol: TCP
+          # Container-level fields repeat the pod-level ones: the agp-pod-hardening pattern (agp/policies) reads the container securityContext.
+          # Verified locally: the image runs as uid 1000 (temporal) and starts with --read-only, --cap-drop ALL and a writable /tmp only.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            privileged: false
+            seccompProfile:
+              type: RuntimeDefault
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          readinessProbe:
+            tcpSocket: { port: grpc }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket: { port: grpc }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

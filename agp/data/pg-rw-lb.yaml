@@ -1,0 +1,37 @@
+# LoadBalancer Service that exposes the PRIMARY of agp-pg (read/write) to the OpenBao host, so the OpenBao database secrets engine (running on the
+# Proxmox host, outside the cluster) can reach in-cluster Postgres: decision (a) of task 29.5 preparation. The same manifest moves to production with
+# a production address and source range (values only).
+#
+# Address: MetalLB, annotation metallb.io/loadBalancerIPs (the clone's MetalLB pool `default` is 192.172.0.10-192.172.0.200, L2, platform/metallb/config).
+#   192.172.0.20, owner-assigned on 2026-12-26. Checked read-only on 2026-12-26: the only LoadBalancer address in use in the cluster was 192.172.0.11
+#   (ingress-nginx). The same address (or a DNS name for it) is in serverAltDNSNames in data/patch-cluster-exposure.yaml; read the WARNING there about IP SANs.
+# Source restriction: loadBalancerSourceRanges (enforced by kube-proxy) AND the NetworkPolicy allow-openbao-postgres-ingress (netpol/agp-data-openbao-pg.yaml).
+#   Both name the OpenBao host 172.16.50.6/32. externalTrafficPolicy: Local keeps the client source IP (needed by both) and follows the clone's convention
+#   for LoadBalancer Services (platform/ingress-nginx/values.yaml). With Local, MetalLB L2 announces the address from a node that holds the primary.
+#   PENDING owner check: that the OpenBao host reaches 192.172.0.20 WITHOUT NAT, so the pod sees 172.16.50.6 and not a router or node address
+#   (`ip route get 192.172.0.20` on the OpenBao host). If the source is translated, both ranges block the traffic (fail closed).
+# Selector: the labels of the CNPG primary pod. `cnpg.io/instanceRole` is the current role label; `role` is deprecated (CNPG label reference).
+apiVersion: v1
+kind: Service
+metadata:
+  name: agp-pg-rw-lb
+  namespace: agp-data
+  labels:
+    app.kubernetes.io/name: agp-pg-rw-lb
+    app.kubernetes.io/part-of: agp
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    metallb.io/loadBalancerIPs: 192.172.0.20
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+    - 172.16.50.6/32
+  selector:
+    cnpg.io/cluster: agp-pg
+    cnpg.io/instanceRole: primary
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+      protocol: TCP

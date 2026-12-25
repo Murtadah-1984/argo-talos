@@ -12,4 +12,5 @@ resources:
   - dbs.yaml
   - minio.yaml
   - tailscale.yaml
+  - temporal.yaml
   - argo-wf.yaml

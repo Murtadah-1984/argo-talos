@@ -1,0 +1,23 @@
+# ClusterIP Service of the dev Temporal frontend (gRPC). Reached only by the bc-control-plane pods allowed in netpol.yaml.
+# The UI is not served (`--headless`) and has no port here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-frontend
+  labels:
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/component: frontend
+    app.kubernetes.io/part-of: agp-temporal
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    agp.io/owner: platform-operations
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: grpc
+      port: 7233
+      targetPort: grpc
+      protocol: TCP

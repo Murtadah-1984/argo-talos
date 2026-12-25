@@ -1,0 +1,28 @@
+# Kustomize strategic-merge patch for Cluster/agp-pg (agp/data/cluster.yaml). Wired by a `patches:` entry in agp/kustomization.yaml.
+# GitOps replacement of the loose `cnpg-enable-superuser-access.patch` of task 29.3: nothing is applied by hand, Argo CD syncs it from Git.
+#
+# 1. enableSuperuserAccess: true  (DEV). CNPG then creates the Secret agp-pg-superuser, which the bc-control-plane migration Job reads and which
+#    the OpenBao database secrets engine uses as its rotation login (deploy/openbao/setup-bc-control-plane.sh).
+#    OPEN DESIGN DECISION: whether production enables superuser access is NOT decided. A production overlay must set this field according to
+#    that decision (and then supply the migration and rotation logins another way if it stays false). Do not copy this patch to production unchanged.
+# 2. spec.certificates.serverAltDNSNames: the names OpenBao uses to reach Postgres through Service agp-pg-rw-lb (data/pg-rw-lb.yaml). The CNPG
+#    server certificate must list the host the OpenBao connection_url names, otherwise sslmode=verify-full fails. CNPG keeps its own in-cluster
+#    names and adds these. 192.172.0.20 is the MetalLB address owner-assigned on 2026-12-26 (unused: the only other LoadBalancer address in the cluster
+#    is 192.172.0.11, ingress-nginx). It must equal metallb.io/loadBalancerIPs in data/pg-rw-lb.yaml and AGP_PG_HOST in deploy/openbao/env/dev.env.example.
+#    WARNING (verified in the CNPG source, pkg/certs/certs.go): every serverAltDNSNames entry is written as a DNS SAN; only the certificate's primary host
+#    is parsed for IP addresses. So 192.172.0.20 here becomes a DNS SAN, not an IP SAN. libpq and Go (OpenBao's PostgreSQL plugin) match an IP host against
+#    IP SANs only, so sslmode=verify-full to the address 192.172.0.20 is expected to FAIL. Either use a DNS name that resolves to 192.172.0.20 in this list
+#    and in AGP_PG_HOST (recommended), or connect with sslmode=verify-ca.
+#    Owner decision 2026-12-26: OpenBao connects by the DNS name agp-pg.arajeez-cloud.com (A record -> 192.172.0.20, created by the owner outside
+#    this repo), which is the AGP_PG_HOST value, so verify-full matches the DNS SAN. The IP stays as a redundant entry.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: agp-pg
+  namespace: agp-data
+spec:
+  enableSuperuserAccess: true
+  certificates:
+    serverAltDNSNames:
+      - agp-pg.arajeez-cloud.com
+      - 192.172.0.20

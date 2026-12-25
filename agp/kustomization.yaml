@@ -22,6 +22,8 @@ resources:
   - policies/agp-docs.yaml
   - data/cluster.yaml
   - data/pooler.yaml
+  - data/pg-rw-lb.yaml
+  - netpol/agp-data-openbao-pg.yaml
   - tailscale-proxy/netpol.yaml
   - tailscale-proxy/proxy.yaml
   - openbao-auth/reviewer.yaml
@@ -30,6 +32,13 @@ resources:
 # Cluster-specific values (API server addresses) live in one file, patched onto every allow-apiserver-egress policy.
 # Move to another cluster: edit cluster-values/apiserver.yaml only.
 patches:
+  # Dev exposure of agp-pg to the OpenBao host (task 29.5 preparation): superuser access and serverAltDNSNames. A production overlay replaces this patch.
+  - path: data/patch-cluster-exposure.yaml
+    target:
+      group: postgresql.cnpg.io
+      version: v1
+      kind: Cluster
+      name: agp-pg
   - path: cnpg/patch-needs-sa-token.yaml
     target:
       group: apps

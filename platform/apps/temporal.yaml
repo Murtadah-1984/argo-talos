@@ -1,0 +1,36 @@
+# Dev Temporal for the AGP Control Plane (task 29.5, owner decision 1 of 2026-12-26; ADR-CP-004). Raw manifests in platform/temporal.
+# Owner: platform-operations (design 3.12, Open O-1). DEV ONLY: single node, in-memory store, no TLS, no authentication.
+# The Namespace `agp-temporal` is declared with the other agp-* namespaces (agp/namespaces/namespaces.yaml, Application `agp`, wave -1),
+# so this Application does not set CreateNamespace. Both Applications sync from the same push; if this one runs first the sync fails on the
+# missing namespace and `retry` repeats it until the namespace exists.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: temporal
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/Murtadah-1984/argo-talos.git
+    targetRevision: main
+    path: platform/temporal
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: agp-temporal
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m
