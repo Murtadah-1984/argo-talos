@@ -3,7 +3,7 @@
 # are unchanged. NetworkPolicies are additive, so this adds one allow and removes none; default deny stays.
 # The ipBlock only matches the real client address because the Service uses externalTrafficPolicy: Local (source IP preserved).
 # 172.16.50.6/32 is the OpenBao host (owner, 2026-12-26), the same value as loadBalancerSourceRanges in the Service.
-# PENDING owner check: no NAT between the OpenBao host and 192.172.0.20 (`ip route get 192.172.0.20` on the OpenBao host); with NAT the pod sees another source.
+# No NAT (checked 2026-12-26): the OpenBao host reaches the node VLAN (LB 172.16.10.200) with source 172.16.50.6; with NAT the pod would see another source.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

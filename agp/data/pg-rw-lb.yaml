@@ -2,14 +2,15 @@
 # Proxmox host, outside the cluster) can reach in-cluster Postgres: decision (a) of task 29.5 preparation. The same manifest moves to production with
 # a production address and source range (values only).
 #
-# Address: MetalLB, annotation metallb.io/loadBalancerIPs (the clone's MetalLB pool `default` is 192.172.0.10-192.172.0.200, L2, platform/metallb/config).
-#   192.172.0.20, owner-assigned on 2026-12-26. Checked read-only on 2026-12-26: the only LoadBalancer address in use in the cluster was 192.172.0.11
-#   (ingress-nginx). The same address (or a DNS name for it) is in serverAltDNSNames in data/patch-cluster-exposure.yaml; read the WARNING there about IP SANs.
+# Address: MetalLB pool `node-vlan` (172.16.10.200-220, L2 on the node VLAN, platform/metallb/config), annotation metallb.io/loadBalancerIPs.
+#   172.16.10.200, owner decision R2 on 2026-12-26: the first address 192.172.0.20 was in the `default` pool 192.172.0.0/24, which is public address
+#   space with no route inside the network (the OpenBao host's traffic went out to the internet). The node VLAN is routed from 172.16.50.0/24.
+#   DNS agp-pg.arajeez-cloud.com -> 172.16.10.200 (owner). The name and the address are in serverAltDNSNames in data/patch-cluster-exposure.yaml.
 # Source restriction: loadBalancerSourceRanges (enforced by kube-proxy) AND the NetworkPolicy allow-openbao-postgres-ingress (netpol/agp-data-openbao-pg.yaml).
 #   Both name the OpenBao host 172.16.50.6/32. externalTrafficPolicy: Local keeps the client source IP (needed by both) and follows the clone's convention
 #   for LoadBalancer Services (platform/ingress-nginx/values.yaml). With Local, MetalLB L2 announces the address from a node that holds the primary.
-#   PENDING owner check: that the OpenBao host reaches 192.172.0.20 WITHOUT NAT, so the pod sees 172.16.50.6 and not a router or node address
-#   (`ip route get 192.172.0.20` on the OpenBao host). If the source is translated, both ranges block the traffic (fail closed).
+#   No NAT (checked 2026-12-26): the OpenBao host routes to the node VLAN via 172.16.50.1 with source 172.16.50.6, and a connection to the
+#   NodePort on the primary's node was admitted by the 172.16.50.6/32 policy. If the source were translated, both ranges would block it (fail closed).
 # Selector: the labels of the CNPG primary pod. `cnpg.io/instanceRole` is the current role label; `role` is deprecated (CNPG label reference).
 apiVersion: v1
 kind: Service
@@ -21,7 +22,8 @@ metadata:
     app.kubernetes.io/part-of: agp
   annotations:
     argocd.argoproj.io/sync-wave: "2"
-    metallb.io/loadBalancerIPs: 192.172.0.20
+    metallb.io/address-pool: node-vlan
+    metallb.io/loadBalancerIPs: 172.16.10.200
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local

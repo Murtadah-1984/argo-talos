@@ -18,3 +18,26 @@ metadata:
 spec:
   ipAddressPools:
     - default
+---
+# Private pool on the node VLAN 172.16.10.0/24, which the other VLANs reach through the router (the default pool 192.172.0.0/24 is public address
+# space and is not routed inside the network). autoAssign false: only a Service that asks for an address here gets one.
+# 172.16.10.200-220 checked unused on 2026-12-26 (no ping answer, no LoadBalancer or node address; nodes are .11-.31). Keep it outside the DHCP range.
+# First user: agp-data/agp-pg-rw-lb (172.16.10.200), reached by the OpenBao host 172.16.50.6.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: node-vlan
+  namespace: metallb
+spec:
+  autoAssign: false
+  addresses:
+    - 172.16.10.200-172.16.10.220
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: node-vlan
+  namespace: metallb
+spec:
+  ipAddressPools:
+    - node-vlan

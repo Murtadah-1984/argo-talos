@@ -13,8 +13,13 @@
 #    is parsed for IP addresses. So 192.172.0.20 here becomes a DNS SAN, not an IP SAN. libpq and Go (OpenBao's PostgreSQL plugin) match an IP host against
 #    IP SANs only, so sslmode=verify-full to the address 192.172.0.20 is expected to FAIL. Either use a DNS name that resolves to 192.172.0.20 in this list
 #    and in AGP_PG_HOST (recommended), or connect with sslmode=verify-ca.
-#    Owner decision 2026-12-26: OpenBao connects by the DNS name agp-pg.arajeez-cloud.com (A record -> 192.172.0.20, created by the owner outside
-#    this repo), which is the AGP_PG_HOST value, so verify-full matches the DNS SAN. The IP stays as a redundant entry.
+#    Owner decision 2026-12-26: OpenBao connects by the DNS name agp-pg.arajeez-cloud.com, which is the AGP_PG_HOST value, so verify-full matches the
+#    DNS SAN. The IP stays as a redundant entry.
+#    Owner decision R2 2026-12-26: the LB moved from 192.172.0.20 (public address space, not routed in the network) to 172.16.10.200 in the private
+#    MetalLB pool node-vlan. The A record agp-pg.arajeez-cloud.com now points to 172.16.10.200 (owner, outside this repo).
+# 3. Pooler names (task 29.5 change set 2). CNPG PgBouncer poolers reuse the cluster server certificate toward clients (CNPG connection-pooling docs:
+#    https://cloudnative-pg.io/docs/1.27/connection_pooling/). bc-control-plane connects to agp-pg-pooler-rw.agp-data.svc with ssl and hostname
+#    verification, so those names must be SANs of that certificate. Observed 2026-12-26: they were not (the Secret agp-pg-pooler is only PgBouncer's client cert).
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -25,4 +30,8 @@ spec:
   certificates:
     serverAltDNSNames:
       - agp-pg.arajeez-cloud.com
-      - 192.172.0.20
+      - 172.16.10.200
+      - agp-pg-pooler-rw
+      - agp-pg-pooler-rw.agp-data
+      - agp-pg-pooler-rw.agp-data.svc
+      - agp-pg-pooler-rw.agp-data.svc.cluster.local
