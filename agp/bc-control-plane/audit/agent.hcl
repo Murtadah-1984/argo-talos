@@ -34,13 +34,14 @@ template {
 {{ file "/etc/openbao-ca/ca.crt" }}
 EOT
 }
+# writeToFile needs owner write (0640): the secrets volume survives agent restarts, and a 0440 key cannot be rewritten (2026-12-27).
 template {
   destination = "/openbao/secrets/openbao-client.crt"
   perms       = "0440"
   contents    = <<EOT
 {{- with pkiCert "pki/issue/agp-workload" "uri_sans=spiffe://agp/ns/agp-system/sa/bc-control-plane-audit" "ttl=24h" -}}
 {{ .Cert }}{{ .CA }}
-{{ .Key | writeToFile "/openbao/secrets/openbao-client.key" "100" "1000" "0440" }}
+{{ .Key | writeToFile "/openbao/secrets/openbao-client.key" "100" "1000" "0640" }}
 {{- end -}}
 EOT
 }template {

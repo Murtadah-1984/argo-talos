@@ -73,13 +73,14 @@ EOT
 # Workload certificate for mTLS to OpenBao (ADR-OPS-006): one short-lived certificate, SPIFFE URI SAN, from the pki role agp-workload.
 # Certificate and key come from ONE issue call, so they match. UNVERIFIED until the live agent test of task 29.5 (writeToFile owner
 # "100" and group "1000" are the agent's uid and gid).
+# writeToFile needs owner write (0640): the secrets volume survives agent restarts, and a 0440 key cannot be rewritten (2026-12-27).
 template {
   destination = "/openbao/secrets/openbao-client.crt"
   perms       = "0440"
   contents    = <<EOT
 {{- with pkiCert "pki/issue/agp-workload" "uri_sans=spiffe://agp/ns/agp-apps/sa/bc-control-plane-api" "ttl=24h" -}}
 {{ .Cert }}{{ .CA }}
-{{ .Key | writeToFile "/openbao/secrets/openbao-client.key" "100" "1000" "0440" }}
+{{ .Key | writeToFile "/openbao/secrets/openbao-client.key" "100" "1000" "0640" }}
 {{- end -}}
 EOT
 }
