@@ -42,7 +42,7 @@
       "personId": "01a2af35-ec0e-7a58-8f5a-806cd62c1409",
       "loa": 3,
       "recentAuthentication": true,
-      "scopes": [{ "tenantId": "01a2af35-ec0d-7922-900a-4cdd351383f6", "roles": ["auditor"] }]
+      "scopes": [{ "tenantId": "01a2b807-a58d-7315-976f-175658498788", "roles": ["auditor"] }]
     }
   ]
 }
