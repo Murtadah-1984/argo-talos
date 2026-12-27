@@ -1,5 +1,5 @@
 # Control Plane Temporal worker (profile worker): the four task queues, the Inbox consumers and the Outbox relay. PENDING: the Temporal frontend (address, namespace, server name) is not deployed yet (ADR-CP-004: platform-operations owns it).
-# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:3cbb37547a37aa451d5f357309c2db21a52f88ec57b8dc4928894ecbe905596e.
+# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:2c9da353eb1810131fdf5eb896adaa3e8e5abe68df7d5d021f6f694a4174d783.
 # One image for the api, worker and audit-appender profiles (AGP_PROFILE) and the migration Job (command override). Signature verification pending owner confirmation.
 # Secrets: only files from the openbao-agent Component, volume `openbao-secrets`, mounted read-only (Kyverno agp-openbao-agent).
 # Non-secret settings: ConfigMap bc-control-plane-env (common/env.properties) plus the profile values in `env` below.
@@ -57,7 +57,7 @@ spec:
               app.kubernetes.io/component: worker
       containers:
         - name: bc-control-plane
-          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:3cbb37547a37aa451d5f357309c2db21a52f88ec57b8dc4928894ecbe905596e"
+          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:2c9da353eb1810131fdf5eb896adaa3e8e5abe68df7d5d021f6f694a4174d783"
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

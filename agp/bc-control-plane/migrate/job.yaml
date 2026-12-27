@@ -52,7 +52,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:3cbb37547a37aa451d5f357309c2db21a52f88ec57b8dc4928894ecbe905596e"
+          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:2c9da353eb1810131fdf5eb896adaa3e8e5abe68df7d5d021f6f694a4174d783"
           imagePullPolicy: IfNotPresent
           command: ["node", "--import", "tsx", "src/migrate-main.ts"]
           env:
