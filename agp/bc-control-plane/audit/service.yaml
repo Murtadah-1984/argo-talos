@@ -1,0 +1,26 @@
+# The mTLS audit ingress of the audit appender (task 29.5, `audit-ingress-mtls`). The relay of the worker (agp-apps) POSTs its audit entries here;
+# the appender stays the single chain writer. ClusterIP only: nothing outside the cluster reaches it. The pod requires a client certificate of
+# the workload CA and allows only the SPIFFE id in AGP_AUDIT_INGRESS_ALLOWED_CLIENTS (audit/deployment.yaml); NetworkPolicy
+# allow-bc-control-plane-audit-ingress (common/netpol.yaml) lets only the worker pods connect.
+# The client dials this Service name but verifies the server by its SPIFFE URI SAN (spiffe://agp/ns/agp-system/sa/bc-control-plane-audit), not by
+# this DNS name: the PKI role agp-workload issues no DNS SAN (allowed_domains is empty).
+apiVersion: v1
+kind: Service
+metadata:
+  name: bc-control-plane-audit-ingress
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: audit-appender
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: audit-appender
+  ports:
+    - name: audit-ingress
+      port: 8443
+      targetPort: audit-ingress
+      protocol: TCP

@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: agp-system
 resources:
   - deployment.yaml
+  - service.yaml
 configMapGenerator:
   - name: openbao-agent-config
     files:

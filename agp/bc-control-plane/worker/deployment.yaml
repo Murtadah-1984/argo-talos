@@ -1,5 +1,5 @@
 # Control Plane Temporal worker (profile worker): the four task queues, the Inbox consumers and the Outbox relay. PENDING: the Temporal frontend (address, namespace, server name) is not deployed yet (ADR-CP-004: platform-operations owns it).
-# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:2c9da353eb1810131fdf5eb896adaa3e8e5abe68df7d5d021f6f694a4174d783.
+# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:a9c58826ba7ea9cdb76041dd8a17bd811ef8bc0d02c31480e4b460f771422315.
 # One image for the api, worker and audit-appender profiles (AGP_PROFILE) and the migration Job (command override). Signature verification pending owner confirmation.
 # Secrets: only files from the openbao-agent Component, volume `openbao-secrets`, mounted read-only (Kyverno agp-openbao-agent).
 # Non-secret settings: ConfigMap bc-control-plane-env (common/env.properties) plus the profile values in `env` below.
@@ -57,7 +57,7 @@ spec:
               app.kubernetes.io/component: worker
       containers:
         - name: bc-control-plane
-          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:2c9da353eb1810131fdf5eb896adaa3e8e5abe68df7d5d021f6f694a4174d783"
+          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:a9c58826ba7ea9cdb76041dd8a17bd811ef8bc0d02c31480e4b460f771422315"
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -82,6 +82,11 @@ spec:
               value: task-context
             - name: AGP_TASK_CONTEXT_KEY_VERSION
               value: "1"
+            # mTLS audit ingress (task 29.5): the relay sends audit entries to the appender pod; the server is verified by its SPIFFE id, not its DNS name.
+            - name: AGP_AUDIT_INGRESS_URL
+              value: https://bc-control-plane-audit-ingress.agp-system.svc:8443
+            - name: AGP_AUDIT_INGRESS_SERVER_IDENTITY
+              value: spiffe://agp/ns/agp-system/sa/bc-control-plane-audit
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false

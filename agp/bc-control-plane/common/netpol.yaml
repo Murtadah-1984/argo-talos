@@ -194,6 +194,59 @@ spec:
       ports:
         - { protocol: TCP, port: 8200 }
 ---
+# audit appender: the mTLS audit ingress (task 29.5, `audit-ingress-mtls`), TCP 8443 (container port `audit-ingress`), from the worker pods of
+# agp-apps ONLY. The api runs no relay and does not connect. agp-system keeps its default deny and allow-intra-namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-audit-ingress
+  namespace: agp-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: audit-appender
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-apps
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: bc-control-plane
+              app.kubernetes.io/component: worker
+      ports:
+        - { protocol: TCP, port: 8443 }
+---
+# worker: egress to the audit appender's ingress port only (the relay's audit entries, task 29.5).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-worker-audit-ingress-egress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: worker
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agp-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: bc-control-plane
+              app.kubernetes.io/component: audit-appender
+      ports:
+        - { protocol: TCP, port: 8443 }
+---
 # agp-data: the Pooler accepts the Control Plane workloads (agp-apps and agp-system) on 5432. Closes the TODO in agp/netpol/agp-data.yaml.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
