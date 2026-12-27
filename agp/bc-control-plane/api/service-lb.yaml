@@ -1,0 +1,31 @@
+# DEV: LoadBalancer for the Control Plane API on the private MetalLB pool node-vlan (owner decision, option A, 2026-12-27), so LAN and tailnet
+# clients (the live e2e runner reaches 172.16.10.0/24 through the pve subnet router) can call the API. ingress-nginx at 192.172.0.11 stays as it is;
+# 192.172.0.0/24 is public address space and is not routed inside the network. DNS: cp-api.arajeez-cloud.com -> 172.16.10.201 (owner, technitium).
+# Plain HTTP for dev (TLS is a later production concern). Port 80 -> container port 8080 (AGP_HTTP_PORT).
+# Source restriction: loadBalancerSourceRanges and the NetworkPolicy allow-bc-control-plane-api-lb-ingress both allow 172.16.0.0/16 only.
+# externalTrafficPolicy Local keeps the client source address (needed by both); MetalLB L2 announces from a node that runs an api pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bc-control-plane-api-lb
+  labels:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: bc-control-plane
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+    metallb.io/address-pool: node-vlan
+    metallb.io/loadBalancerIPs: 172.16.10.201
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+    - 172.16.0.0/16
+  selector:
+    app.kubernetes.io/name: bc-control-plane
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

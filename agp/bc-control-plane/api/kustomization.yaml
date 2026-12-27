@@ -6,6 +6,8 @@ namespace: agp-apps
 resources:
   - deployment.yaml
   - service.yaml
+  - service-lb.yaml
+  - netpol-lb.yaml
   - ingress.yaml
   - pdb.yaml
 configMapGenerator:

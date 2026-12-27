@@ -1,0 +1,21 @@
+# DEV: ingress to the API pods from the LAN (172.16.0.0/16) through Service bc-control-plane-api-lb (api/service-lb.yaml), container port 8080 only.
+# Additive to allow-bc-control-plane-api-ingress (ingress-nginx); the agp-apps default deny stays.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bc-control-plane-api-lb-ingress
+  namespace: agp-apps
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: bc-control-plane
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.16.0.0/16
+      ports:
+        - { protocol: TCP, port: 8080 }
