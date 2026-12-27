@@ -1,5 +1,5 @@
 # Control Plane audit appender (profile audit-appender): the SINGLE chain writer (design 2.1). One replica, Recreate strategy, so two appenders never overlap on a rollout. It runs no workflows or timers.
-# Image: pinned by digest (owner build, task 29.5 preparation): harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2.
+# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:3cbb37547a37aa451d5f357309c2db21a52f88ec57b8dc4928894ecbe905596e.
 # One image for the api, worker and audit-appender profiles (AGP_PROFILE) and the migration Job (command override). Signature verification pending owner confirmation.
 # Secrets: only files from the openbao-agent Component, volume `openbao-secrets`, mounted read-only (Kyverno agp-openbao-agent).
 # Non-secret settings: ConfigMap bc-control-plane-env (common/env.properties) plus the profile values in `env` below.
@@ -34,7 +34,7 @@ spec:
     spec:
       serviceAccountName: bc-control-plane-audit
       imagePullSecrets:
-        - name: harbor-pull-secret   # robot account, SealedSecret per namespace (common/pull-secrets)
+        - name: ghcr-pull-secret   # GHCR (org arajeez-ict), created by the owner in agp-apps, agp-data, agp-system (not in Git)
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:
@@ -46,7 +46,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bc-control-plane
-          image: "harbor.arajeez-cloud.com/agp/bc-control-plane@sha256:7d22870e18c3a937d8a3f25d528cc37c1c4246fea24225df5321e2094744c9b2"
+          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:3cbb37547a37aa451d5f357309c2db21a52f88ec57b8dc4928894ecbe905596e"
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
