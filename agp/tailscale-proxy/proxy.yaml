@@ -91,6 +91,10 @@ spec:
       app.kubernetes.io/name: agp-tailscale-proxy
   template:
     metadata:
+      annotations:
+        # Bump to roll the pod through Git. 2026-12-27: the ephemeral tailnet node had been removed (PollNetMap 404 node not found);
+        # a new pod registers a fresh node with the reusable TS_AUTHKEY.
+        agp.io/restart-revision: "2"
       labels:
         app.kubernetes.io/name: agp-tailscale-proxy
         app.kubernetes.io/part-of: agp
