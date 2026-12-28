@@ -41,6 +41,7 @@ template {
 {{- with pkiCert "pki/issue/agp-workload" "uri_sans=spiffe://agp/ns/agp-apps/sa/bc-control-plane-worker" "ttl=24h" -}}
 {{ .Cert }}{{ .CA }}
 {{ .Key | writeToFile "/openbao/secrets/openbao-client.key" "100" "1000" "0640" }}
+{{- .CA | writeToFile "/openbao/secrets/workload-ca.crt" "100" "1000" "0640" -}}
 {{- end -}}
 EOT
 }template {
