@@ -1,5 +1,5 @@
 # Control Plane audit appender (profile audit-appender): the SINGLE chain writer (design 2.1). One replica, Recreate strategy, so two appenders never overlap on a rollout. It runs no workflows or timers.
-# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:7e95032761b6244e78ab48e053d11a374d332b25052d1944e455758dbf633765.
+# Image: pinned by digest (owner build, task 29.5 preparation): ghcr.io/arajeez-ict/bc-control-plane@sha256:4fde007e0dd7fad89d958a4443290b02b34549fbfc504567c3e3c969bb1db746.
 # One image for the api, worker and audit-appender profiles (AGP_PROFILE) and the migration Job (command override). Signature verification pending owner confirmation.
 # Secrets: only files from the openbao-agent Component, volume `openbao-secrets`, mounted read-only (Kyverno agp-openbao-agent).
 # Non-secret settings: ConfigMap bc-control-plane-env (common/env.properties) plus the profile values in `env` below.
@@ -46,7 +46,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bc-control-plane
-          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:7e95032761b6244e78ab48e053d11a374d332b25052d1944e455758dbf633765"
+          image: "ghcr.io/arajeez-ict/bc-control-plane@sha256:4fde007e0dd7fad89d958a4443290b02b34549fbfc504567c3e3c969bb1db746"
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
