@@ -15,4 +15,4 @@ resources:
   - temporal.yaml
   - argo-wf.yaml
   - openhands.yaml
-  - platform/openhands/secret.yaml
+  - ./openhands/secret.yaml
