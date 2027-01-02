@@ -1,0 +1,71 @@
+# Translated from the DockTail Compose service.
+# OAuth credentials are not stored here. Create the Secret before the pod starts:
+#   kubectl -n tailscale create secret generic docktail \
+#     --from-literal=TAILSCALE_OAUTH_CLIENT_ID=... \
+#     --from-literal=TAILSCALE_OAUTH_CLIENT_SECRET=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docktail
+  namespace: tailscale
+  labels:
+    app.kubernetes.io/name: docktail
+    app.kubernetes.io/instance: docktail-automated
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: docktail
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: docktail
+        app.kubernetes.io/instance: docktail-automated
+    spec:
+      # Container IPs on the Docker bridge are reachable from the host network.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      restartPolicy: Always
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: docktail-automated
+          image: ghcr.io/marvinvr/docktail:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TAILSCALE_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: docktail
+                  key: TAILSCALE_OAUTH_CLIENT_ID
+            - name: TAILSCALE_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: docktail
+                  key: TAILSCALE_OAUTH_CLIENT_SECRET
+            - name: DEFAULT_SERVICE_TAGS
+              value: tag:docktail-service
+          volumeMounts:
+            - name: docker-sock
+              mountPath: /var/run/docker.sock
+              readOnly: true
+            - name: tailscale-sock
+              mountPath: /var/run/tailscale
+          securityContext:
+            runAsUser: 0
+            readOnlyRootFilesystem: false
+      volumes:
+        - name: docker-sock
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+        - name: tailscale-sock
+          hostPath:
+            path: /var/run/tailscale
+            type: Directory

@@ -1,0 +1,178 @@
+# ── Replicas ──────────────────────────────────────────────────────────────────
+# Keep at 1. All-in-one image stores state on a single PVC (SQLite, conversation
+# history, settings). Only increase if you switch to external Postgres AND
+# confirm agent-server supports shared mode.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/openhands/agent-canvas
+  # Pin to a specific release tag; avoid :latest in production.
+  # Use `--set image.tag=sha-<git-sha>` for hotfix/PR builds.
+  tag: "1.16.0"  # Replace with the release version you have validated
+  pullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: ghcr-pull-secret  # Create this secret in the namespace
+
+# ── ServiceAccount ───────────────────────────────────────────────────────────
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: true
+
+# ── RBAC ─────────────────────────────────────────────────────────────────────
+# CRITICAL: RBAC is OFF by default. Enable ONLY if the agent genuinely needs
+# to inspect/mutate Kubernetes resources (e.g., deploy apps it builds).
+# Prefer namespace-scoped grants over cluster-admin.
+rbac:
+  enabled: false  # Set to true only when needed
+  # Grant full admin access ONLY within these namespaces.
+  # Namespaces must already exist.
+  namespaces: []
+    # - agent-sandbox
+  # NEVER enable in production unless absolutely required.
+  # cluster-admin can delete every resource in the cluster.
+  clusterAdmin: false
+
+# ── Service ──────────────────────────────────────────────────────────────────
+service:
+  type: ClusterIP  # Keep ClusterIP; expose via authenticated Ingress
+  port: 8000
+  annotations: {}
+
+# ── Ingress ──────────────────────────────────────────────────────────────────
+# Enable Ingress and put an AUTHENTICATED proxy in front (oauth2-proxy,
+# Cloudflare Access, Tailscale Serve, etc.). Agent Canvas has NO built-in auth.
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # Add authentication annotation, e.g.:
+    # nginx.ingress.kubernetes.io/auth-url: "https://your-auth-proxy/oauth2/auth"
+  hosts:
+    - host: agent-canvas.example.com  # Replace with your domain
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - hosts:
+        - agent-canvas.example.com
+      secretName: agent-canvas-tls
+
+# ── Persistence ──────────────────────────────────────────────────────────────
+persistence:
+  enabled: true
+  mounts:
+    - mountPath: /home/openhands/.openhands
+      subPath: openhands
+    - mountPath: /home/openhands/workspace
+      subPath: workspace
+  size: 50Gi  # Increase from default 20Gi for production workloads
+  # Set explicitly if your cluster's default StorageClass is not suitable.
+  # On GKE c4/n4 node pools, use "hyperdisk-balanced".
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+  annotations: {}
+  # Use existingClaim only if you manage the PVC out-of-band.
+  # Otherwise the StatefulSet's volumeClaimTemplates is recommended
+  # (data survives pod rescheduling and image upgrades).
+  existingClaim: ""
+
+# ── Configuration ────────────────────────────────────────────────────────────
+config:
+  port: 8000
+  agentServerPort: 18000
+  automationPort: 18001
+  # Use external Postgres for automation DB in production.
+  # Empty = SQLite on the PVC (fine for single-tenant, but harder to back up).
+  automationDbUrl: "postgresql+asyncpg://user:pass@postgres-host:5432/agentcanvas"
+  extraEnv:
+    - name: LLM_MODEL
+      value: "openhands/claude-sonnet-4-5-20250929"  # Replace with your model
+    - name: LLM_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: my-llm-secret  # Create this secret in the namespace
+          key: api-key
+    # Disable telemetry if required by your organization
+    # - name: AGENT_CANVAS_DISABLE_TELEMETRY
+    #   value: "true"
+
+# ── Secrets ──────────────────────────────────────────────────────────────────
+# CRITICAL: Persist OH_SECRET_KEY. Loss of this key prevents decryption of
+# stored provider credentials and encrypted settings. Create a Kubernetes
+# Secret containing both keys and reference them here.
+secrets:
+  ohSecretKey:
+    existingSecret: agent-canvas-secrets  # Secret must contain key "ohSecretKey"
+    key: "ohSecretKey"
+  sessionApiKey:
+    existingSecret: agent-canvas-secrets  # Secret must contain key "sessionApiKey"
+    key: "sessionApiKey"
+
+# ── Pod Security ─────────────────────────────────────────────────────────────
+podSecurityContext:
+  fsGroup: 10001
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+
+securityContext:
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false  # Agent needs to write to filesystem
+  allowPrivilegeEscalation: false
+
+# ── Resources ────────────────────────────────────────────────────────────────
+resources:
+  requests:
+    cpu: 1000m
+    memory: 2Gi
+  limits:
+    cpu: "4"
+    memory: 8Gi
+
+# ── Scheduling ───────────────────────────────────────────────────────────────
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+# ── Probes ───────────────────────────────────────────────────────────────────
+probes:
+  liveness:
+    enabled: true
+    path: /alive
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 5
+  readiness:
+    enabled: true
+    path: /alive
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  startup:
+    enabled: true
+    path: /alive
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 60  # Allow up to 5 minutes for first boot / DB migration
+
+# ── StatefulSet ──────────────────────────────────────────────────────────────
+statefulSet:
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
