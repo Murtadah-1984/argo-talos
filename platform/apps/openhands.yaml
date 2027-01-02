@@ -11,8 +11,8 @@ spec:
   project: platform
   sources:
     - repoURL: https://github.com/OpenHands/OpenHands.git
-      chart: openhands
       targetRevision: v1.24.0
+      path: helm/agent-canvas          # Key change: use path instead of chart
       helm:
         releaseName: agent-canvas
         valueFiles:
