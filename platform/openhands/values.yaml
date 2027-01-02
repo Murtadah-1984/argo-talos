@@ -55,13 +55,13 @@ ingress:
     # Add authentication annotation, e.g.:
     # nginx.ingress.kubernetes.io/auth-url: "https://your-auth-proxy/oauth2/auth"
   hosts:
-    - host: agent-canvas.example.com  # Replace with your domain
+    - host: agent-canvas.arajeez-cloud.com  # Replace with your domain
       paths:
         - path: /
           pathType: Prefix
   tls:
     - hosts:
-        - agent-canvas.example.com
+        - agent-canvas.arajeez-cloud.com
       secretName: agent-canvas-tls
 
 # ── Persistence ──────────────────────────────────────────────────────────────
@@ -75,14 +75,6 @@ persistence:
   size: 50Gi  # Increase from default 20Gi for production workloads
   # Set explicitly if your cluster's default StorageClass is not suitable.
   # On GKE c4/n4 node pools, use "hyperdisk-balanced".
-  storageClassName: "ceph-rbd"
-  accessModes:
-    - ReadWriteOnce
-  annotations: {}
-  # Use existingClaim only if you manage the PVC out-of-band.
-  # Otherwise the StatefulSet's volumeClaimTemplates is recommended
-  # (data survives pod rescheduling and image upgrades).
-  existingClaim: ""
 
 # ── Configuration ────────────────────────────────────────────────────────────
 config:
