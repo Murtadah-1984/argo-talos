@@ -20,6 +20,9 @@ spec:
     - repoURL: https://github.com/Murtadah-1984/argo-talos.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/Murtadah-1984/argo-talos.git
+      targetRevision: main
+      path: platform/openhands   
   destination:
     server: https://kubernetes.default.svc
     namespace: openhands
