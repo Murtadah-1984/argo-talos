@@ -16,6 +16,7 @@ spec:
     - http://charts.gitlab.io/
     - https://harish2k01.github.io/helm-charts
     - https://argoproj.github.io/argo-helm
+    - https://github.com/OpenHands/OpenHands.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"
