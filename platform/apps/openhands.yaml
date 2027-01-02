@@ -10,16 +10,16 @@ metadata:
 spec:
   project: platform
   sources:
-   # - repoURL: https://github.com/OpenHands/OpenHands.git
-   #   targetRevision: v1.24.0
-   #   path: helm/agent-canvas          # Key change: use path instead of chart
-   #   helm:
-   #     releaseName: agent-canvas
-   #     valueFiles:
-   #       - $values/platform/openhands/values.yaml
-   # - repoURL: https://github.com/Murtadah-1984/argo-talos.git
-   #   targetRevision: main
-   #   ref: values
+    - repoURL: https://github.com/OpenHands/OpenHands.git
+      targetRevision: v1.24.0
+      path: helm/agent-canvas          # Key change: use path instead of chart
+      helm:
+        releaseName: agent-canvas
+        valueFiles:
+          - $values/platform/openhands/values.yaml
+    - repoURL: https://github.com/Murtadah-1984/argo-talos.git
+      targetRevision: main
+      ref: values
     - repoURL: https://github.com/Murtadah-1984/argo-talos.git
       targetRevision: main
       path: platform/openhands   
