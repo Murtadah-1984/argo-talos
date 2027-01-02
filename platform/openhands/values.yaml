@@ -75,7 +75,7 @@ persistence:
   size: 50Gi  # Increase from default 20Gi for production workloads
   # Set explicitly if your cluster's default StorageClass is not suitable.
   # On GKE c4/n4 node pools, use "hyperdisk-balanced".
-  storageClassName: ""
+  storageClassName: "ceph-rbd"
   accessModes:
     - ReadWriteOnce
   annotations: {}
